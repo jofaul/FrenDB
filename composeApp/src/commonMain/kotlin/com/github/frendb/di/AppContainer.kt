@@ -3,6 +3,8 @@ package com.github.frendb.di
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.github.frendb.DataRepository
+import com.github.frendb.viewmodel.FriendViewModel
+import com.github.frendb.viewmodel.FriendViewModel.Companion.FRIEND_ID_KEY
 import com.github.frendb.viewmodel.MainViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +31,7 @@ class AppContainer(
         initializer {
             // this: CreationExtras
             FriendViewModel(
-                fruittieId = this[FRIEND_ID_KEY] ?: error("Expected friendId!"),
+                friendId = this[FRIEND_ID_KEY] ?: error("Expected friendId!"),
                 repository = dataRepository,
             )
         }
