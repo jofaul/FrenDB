@@ -2,15 +2,12 @@ package com.github.frendb.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.frendb.DataRepository
 import com.github.frendb.model.Friend
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class MainViewModel(
-//    private val repository: DataRepository,
+    private val repository: DataRepository,
 ) : ViewModel() {
     init {
 //        Logger.v { "MainViewModel created" }
