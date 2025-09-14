@@ -18,6 +18,9 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSavedStateNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigation3.ui.rememberSceneSetupNavEntryDecorator
+import com.github.frendb.di.AppContainer
+import com.github.frendb.di.Factory
+import com.github.frendb.model.User
 import com.github.frendb.ui.components.StartScreen
 import com.github.frendb.ui.theme.FrenDBTheme
 import kotlinx.serialization.Serializable
@@ -30,10 +33,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val container = AppContainer(
+            user = User(name = "jonathan"),
+            factory = Factory(this.application)
+        )
 
         setContent {
             CompositionLocalProvider(
-                LocalAppContainer provides (this.applicationContext as App).container,
+                LocalAppContainer provides container,
             ) {
                 FrenDBTheme {
                     Surface(
@@ -50,7 +57,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun NavApp() {
-    val backStack = rememberNavBackStack(StartScreenKey) 
+    val backStack = rememberNavBackStack(StartScreenKey)
 
     NavDisplay(
         backStack = backStack,

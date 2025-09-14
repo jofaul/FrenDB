@@ -2,6 +2,7 @@ package com.github.frendb.model
 
 import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
+import com.github.frendb.db.LocalDateSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
@@ -43,7 +44,7 @@ data class Connection(
     @SerialName("entity_a") @ColumnInfo(name = "entity_a") val entityA: Uuid,
     @SerialName("entity_b") @ColumnInfo(name = "entity_b") val entityB: Uuid,
     @SerialName("connecting_entity") @ColumnInfo(name = "connecting_entity") val connectingEntity: Uuid,
-    @SerialName("start_date") @ColumnInfo(name = "start_date") val startDate: LocalDate? = null,
-    @SerialName("end_date") @ColumnInfo(name = "end_date") val endDate: LocalDate? = null,
+    @Serializable(with = LocalDateSerializer::class) @SerialName("start_date") @ColumnInfo(name = "start_date") val startDate: LocalDate? = null,
+    @Serializable(with = LocalDateSerializer::class) @SerialName("end_date") @ColumnInfo(name = "end_date") val endDate: LocalDate? = null,
     @SerialName("details") val details: String? = null,
 )
