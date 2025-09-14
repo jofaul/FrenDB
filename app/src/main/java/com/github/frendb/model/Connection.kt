@@ -1,15 +1,14 @@
 package com.github.frendb.model
 
 import androidx.room.ColumnInfo
-import androidx.room.Entity
 import androidx.room.ForeignKey
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import java.sql.Date
+import java.time.LocalDate
 import kotlin.uuid.Uuid
 
 @Serializable
-@Entity(
+@androidx.room.Entity(
     primaryKeys = ["id", "creator_id"],
     foreignKeys = [
         ForeignKey(
@@ -20,20 +19,20 @@ import kotlin.uuid.Uuid
         ),
         ForeignKey(
             entity = Entity::class,
-            parentColumns = arrayOf("id"),
-            childColumns = arrayOf("entity_a"),
+            parentColumns = arrayOf("id", "creator_id"),
+            childColumns = arrayOf("entity_a", "creator_id"),
             onDelete = ForeignKey.CASCADE
         ),
         ForeignKey(
             entity = Entity::class,
-            parentColumns = arrayOf("id"),
-            childColumns = arrayOf("entity_b"),
+            parentColumns = arrayOf("id", "creator_id"),
+            childColumns = arrayOf("entity_b", "creator_id"),
             onDelete = ForeignKey.CASCADE
         ),
         ForeignKey(
             entity = Entity::class,
-            parentColumns = arrayOf("id"),
-            childColumns = arrayOf("connecting_entity"),
+            parentColumns = arrayOf("id", "creator_id"),
+            childColumns = arrayOf("connecting_entity", "creator_id"),
             onDelete = ForeignKey.CASCADE
         ),
     ],
@@ -44,7 +43,7 @@ data class Connection(
     @SerialName("entity_a") @ColumnInfo(name = "entity_a") val entityA: Uuid,
     @SerialName("entity_b") @ColumnInfo(name = "entity_b") val entityB: Uuid,
     @SerialName("connecting_entity") @ColumnInfo(name = "connecting_entity") val connectingEntity: Uuid,
-    @SerialName("start_date") @ColumnInfo(name = "start_date") val startDate: Date? = null,
-    @SerialName("end_date") @ColumnInfo(name = "end_date") val endDate: Date? = null,
+    @SerialName("start_date") @ColumnInfo(name = "start_date") val startDate: LocalDate? = null,
+    @SerialName("end_date") @ColumnInfo(name = "end_date") val endDate: LocalDate? = null,
     @SerialName("details") val details: String? = null,
 )

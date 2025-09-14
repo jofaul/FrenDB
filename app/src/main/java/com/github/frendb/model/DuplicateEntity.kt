@@ -1,14 +1,13 @@
 package com.github.frendb.model
 
 import androidx.room.ColumnInfo
-import androidx.room.Entity
 import androidx.room.ForeignKey
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.uuid.Uuid
 
 @Serializable
-@Entity(
+@androidx.room.Entity(
     tableName = "duplicate_entities",
     primaryKeys = ["id", "creator_id", "entity_id", "duplicate_entity_id"],
     foreignKeys = [
@@ -20,14 +19,14 @@ import kotlin.uuid.Uuid
         ),
         ForeignKey(
             entity = Entity::class,
-            parentColumns = arrayOf("id"),
-            childColumns = arrayOf("entity_id"),
+            parentColumns = arrayOf("id", "creator_id"),
+            childColumns = arrayOf("entity_id", "creator_id"),
             onDelete = ForeignKey.CASCADE
         ),
         ForeignKey(
             entity = Entity::class,
-            parentColumns = arrayOf("id"),
-            childColumns = arrayOf("duplicate_entity_id"),
+            parentColumns = arrayOf("id", "creator_id"),
+            childColumns = arrayOf("duplicate_entity_id", "creator_id"),
             onDelete = ForeignKey.CASCADE
         ),
     ]
