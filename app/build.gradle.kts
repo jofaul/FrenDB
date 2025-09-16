@@ -45,6 +45,7 @@ kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.fromTarget("11")
         optIn.add("kotlin.uuid.ExperimentalUuidApi")
+        optIn.add("androidx.compose.material3.ExperimentalMaterial3Api")
     }
 }
 

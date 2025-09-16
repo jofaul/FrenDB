@@ -41,6 +41,8 @@ class DataRepository(
 
     fun getData(): Flow<List<Entity>> {
         scope.launch {
+            // TODO debug
+            deleteAll()
             if (database.entityDao().count() < 1) {
                 refreshData()
             }
@@ -62,27 +64,23 @@ class DataRepository(
 //        database.friendDao().insert(response.feed)
 
         // fill with test data during development:
-        deleteAll()
         database.userDao().insert(user)
-        database.entityTypeDao().insert(EntityType(
-            name = "Human",
-            description = "test type",
-        ))
-        database.entityDao().insert(Entity(
-            creatorId = user.id,
-            name = "Test Entity 1",
-            type = "Human",
-        ))
-        database.entityDao().insert(Entity(
-            creatorId = user.id,
-            name = "Test Entity 2",
-            type = "Human",
-        ))
-        database.entityDao().insert(Entity(
-            creatorId = user.id,
-            name = "Test Entity 3",
-            type = "Human",
-        ))
+        database.entityTypeDao().insert(
+            EntityType(
+                name = "Human",
+                description = "test type",
+            )
+        )
+        for (i in 1..12) {
+            database.entityDao().insert(
+                Entity(
+                    creatorId = user.id,
+                    name = "Test Entity $i",
+                    type = "Human",
+                    details = (if (i % 2 == 0) null else "hgwpueghpdsökvjbüäwoqihfclmxnglkodsh")
+                )
+            )
+        }
     }
 
     suspend fun deleteAll() {

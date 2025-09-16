@@ -21,21 +21,37 @@ import androidx.navigation3.ui.rememberSceneSetupNavEntryDecorator
 import com.github.frendb.di.AppContainer
 import com.github.frendb.di.Factory
 import com.github.frendb.model.User
-import com.github.frendb.ui.components.StartScreen
+import com.github.frendb.ui.components.AddWindow
+import com.github.frendb.ui.components.EditWindow
+import com.github.frendb.ui.components.EntityDetails
+import com.github.frendb.ui.components.ListScreen
+import com.github.frendb.ui.components.MapScreen
 import com.github.frendb.ui.theme.FrenDBTheme
 import kotlinx.serialization.Serializable
+import kotlin.uuid.Uuid
 
 
 @Serializable
-data object StartScreenKey : NavKey
+data object MapScreenKey : NavKey
+
+@Serializable
+data object ListScreenKey : NavKey
+
+@Serializable
+data object AddWindowKey : NavKey
+
+@Serializable
+data class EditWindowKey(val id: Uuid) : NavKey
+
+@Serializable
+data class EntityDetailsKey(val id: Uuid) : NavKey
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val container = AppContainer(
-            user = User(name = "jonathan"),
-            factory = Factory(this.application)
+            user = User(name = "jonathan"), factory = Factory(this.application)
         )
 
         setContent {
@@ -57,7 +73,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun NavApp() {
-    val backStack = rememberNavBackStack(StartScreenKey)
+    val backStack = rememberNavBackStack(ListScreenKey)
 
     NavDisplay(
         backStack = backStack,
@@ -68,31 +84,45 @@ fun NavApp() {
         ),
         onBack = { keysToRemove -> repeat(keysToRemove) { backStack.removeLastOrNull() } },
         entryProvider = entryProvider {
-            entry<StartScreenKey> {
-                StartScreen(
-//                    onFruittieClick = {
-//                        backStack.add(FruittieScreenKey(it.id))
-//                    },
-//                    onClickViewCart = {
-//                        backStack.add(CartScreenKey)
-//                    },
+            // TODO make map start screen
+            entry<MapScreenKey> {
+                MapScreen(
+                    onClickBack = {
+                        backStack.removeIf { it is MapScreenKey }
+                    }
                 )
             }
-//            entry<FruittieScreenKey> { fruittie ->
-//                FruittieScreen(
-//                    fruittieId = fruittie.id,
-//                    onNavBarBack = {
-//                        backStack.removeIf { it is FruittieScreenKey }
-//                    },
-//                )
-//            }
-//            entry<CartScreenKey> {
-//                CartScreen(
-//                    onNavBarBack = {
-//                        backStack.removeIf { it is CartScreenKey }
-//                    },
-//                )
-//            }
+            entry<ListScreenKey> {
+                ListScreen(
+                    onMapClick = {
+                        backStack.add(MapScreenKey)
+                    },
+                    onAddClick = {
+                        backStack.add(AddWindowKey)
+                    },
+                    onEditClick = {
+                        backStack.add(EditWindowKey(it.id))
+                    },
+                    onEntityClick = {
+                        backStack.add(EntityDetailsKey(it.id))
+                    }
+                )
+            }
+            entry<EditWindowKey> { entity ->
+                EditWindow(
+                    id = entity.id,
+                )
+            }
+            entry<EntityDetailsKey> { entity ->
+                EntityDetails(
+                    id = entity.id,
+                )
+            }
+            entry<AddWindowKey> {
+                AddWindow(
+
+                )
+            }
         },
     )
 }

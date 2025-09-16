@@ -5,12 +5,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.github.frendb.DataRepository
 import com.github.frendb.model.Entity
-import kotlinx.coroutines.flow.*
-import kotlin.uuid.ExperimentalUuidApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlin.uuid.Uuid
 
-@OptIn(ExperimentalUuidApi::class)
-class FriendViewModel(
+class EntityViewModel(
     private val entityId: Uuid,
     private val repository: DataRepository,
 ) : ViewModel() {
@@ -24,8 +26,8 @@ class FriendViewModel(
 
     val state = combine(
         flow { emit(repository.getEntity(entityId)) }.filterNotNull(),
-    ) { friend ->
-        State.Content(entity = friend[0])
+    ) { entities ->
+        State.Content(entity = entities[0])
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -33,6 +35,6 @@ class FriendViewModel(
     )
 
     companion object {
-        val FRIEND_ID_KEY = CreationExtras.Key<Uuid>()
+        val ENTITY_ID_KEY = CreationExtras.Key<Uuid>()
     }
 }
