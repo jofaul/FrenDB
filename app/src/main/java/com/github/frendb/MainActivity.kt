@@ -21,11 +21,12 @@ import androidx.navigation3.ui.rememberSceneSetupNavEntryDecorator
 import com.github.frendb.di.AppContainer
 import com.github.frendb.di.Factory
 import com.github.frendb.model.User
-import com.github.frendb.ui.components.AddWindow
-import com.github.frendb.ui.components.EditWindow
-import com.github.frendb.ui.components.EntityDetails
+import com.github.frendb.ui.components.AddScreen
+import com.github.frendb.ui.components.DetailsScreen
+import com.github.frendb.ui.components.EditScreen
 import com.github.frendb.ui.components.ListScreen
 import com.github.frendb.ui.components.MapScreen
+import com.github.frendb.ui.components.SettingsScreen
 import com.github.frendb.ui.theme.FrenDBTheme
 import kotlinx.serialization.Serializable
 import kotlin.uuid.Uuid
@@ -38,20 +39,24 @@ data object MapScreenKey : NavKey
 data object ListScreenKey : NavKey
 
 @Serializable
-data object AddWindowKey : NavKey
+data object SettingsScreenKey : NavKey
 
 @Serializable
-data class EditWindowKey(val id: Uuid) : NavKey
+data object AddScreenKey : NavKey
 
 @Serializable
-data class EntityDetailsKey(val id: Uuid) : NavKey
+data class EditScreenKey(val id: Uuid) : NavKey
+
+@Serializable
+data class DetailsScreenKey(val id: Uuid) : NavKey
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val container = AppContainer(
-            user = User(name = "jonathan"), factory = Factory(this.application)
+            user = User(name = "jonathan", id = Uuid.parse("536990ad-ffff-47b2-b6d3-b69dcb50fb6d")),
+            factory = Factory(this.application)
         )
 
         setContent {
@@ -73,7 +78,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun NavApp() {
-    val backStack = rememberNavBackStack(ListScreenKey)
+    val backStack = rememberNavBackStack(MapScreenKey)
 
     NavDisplay(
         backStack = backStack,
@@ -84,43 +89,75 @@ fun NavApp() {
         ),
         onBack = { keysToRemove -> repeat(keysToRemove) { backStack.removeLastOrNull() } },
         entryProvider = entryProvider {
-            // TODO make map start screen
             entry<MapScreenKey> {
                 MapScreen(
-                    onClickBack = {
-                        backStack.removeIf { it is MapScreenKey }
+                    onMapClick = {},
+                    onListClick = {
+                        backStack.add(ListScreenKey)
+                    },
+                    onSettingsClick = {
+                        backStack.add(SettingsScreenKey)
+                    },
+                    onAddClick = {
+                        backStack.add(AddScreenKey)
+                    },
+                    onEditClick = {
+                        backStack.add(EditScreenKey(it.id))
+                    },
+                    onEntityClick = {
+                        backStack.add(DetailsScreenKey(it.id))
                     }
                 )
             }
             entry<ListScreenKey> {
                 ListScreen(
                     onMapClick = {
+                        backStack.removeIf { it is ListScreenKey }
                         backStack.add(MapScreenKey)
                     },
+                    onListClick = {},
+                    onSettingsClick = {
+                        backStack.add(SettingsScreenKey)
+                    },
                     onAddClick = {
-                        backStack.add(AddWindowKey)
+                        backStack.add(AddScreenKey)
                     },
                     onEditClick = {
-                        backStack.add(EditWindowKey(it.id))
+                        backStack.add(EditScreenKey(it.id))
                     },
                     onEntityClick = {
-                        backStack.add(EntityDetailsKey(it.id))
+                        backStack.add(DetailsScreenKey(it.id))
                     }
                 )
             }
-            entry<EditWindowKey> { entity ->
-                EditWindow(
-                    id = entity.id,
+            entry<SettingsScreenKey> {
+                SettingsScreen(
+                    onClickBack = {
+                        backStack.removeIf { it is SettingsScreenKey }
+                    }
                 )
             }
-            entry<EntityDetailsKey> { entity ->
-                EntityDetails(
+            entry<EditScreenKey> { entity ->
+                EditScreen(
                     id = entity.id,
+                    onClickBack = {
+                        backStack.removeIf { it is EditScreenKey }
+                    }
                 )
             }
-            entry<AddWindowKey> {
-                AddWindow(
-
+            entry<DetailsScreenKey> { entity ->
+                DetailsScreen(
+                    id = entity.id,
+                    onClickBack = {
+                        backStack.removeIf { it is DetailsScreenKey }
+                    }
+                )
+            }
+            entry<AddScreenKey> {
+                AddScreen(
+                    onClickBack = {
+                        backStack.removeIf { it is AddScreenKey }
+                    }
                 )
             }
         },

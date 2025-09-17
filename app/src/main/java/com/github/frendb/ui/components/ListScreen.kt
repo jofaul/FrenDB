@@ -44,6 +44,8 @@ import com.github.frendb.viewmodel.MainViewModel
 @Composable
 fun ListScreen(
     onMapClick: () -> Unit,
+    onListClick: () -> Unit,
+    onSettingsClick: () -> Unit,
     onAddClick: () -> Unit,
     onEntityClick: (Entity) -> Unit,
     onEditClick: (Entity) -> Unit,
@@ -60,7 +62,7 @@ fun ListScreen(
             TopAppBar(scrollBehavior = topAppBarScrollBehavior, title = {
                 Text(text = "asd")
             }, actions = {
-                IconButton(onClick = {}) {
+                IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = Icons.Filled.Settings, contentDescription = "Settings"
                     )
@@ -85,7 +87,7 @@ fun ListScreen(
                         imageVector = Icons.Filled.Home, contentDescription = "Home"
                     )
                 }
-                IconButton(onClick = {}) {
+                IconButton(onClick = onListClick, enabled = false) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.List,
                         contentDescription = "List"
@@ -97,7 +99,7 @@ fun ListScreen(
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(bottom = 72.dp),
-            modifier = Modifier
+            modifier = modifier
                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                 .padding(paddingValues)
                 .consumeWindowInsets(paddingValues),
@@ -107,7 +109,7 @@ fun ListScreen(
                     entity = entity,
                     onEntityClick = onEntityClick,
                     onEditClick = onEditClick,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = modifier.fillMaxWidth(),
                 )
             }
         }
