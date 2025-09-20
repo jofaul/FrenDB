@@ -15,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
+import com.github.frendb.R
 import kotlin.uuid.Uuid
 
 @Composable
@@ -29,7 +31,7 @@ fun EditScreen(
             TopAppBar(
                 scrollBehavior = topAppBarScrollBehavior,
                 title = {
-                    Text(text = "asd")
+                    Text(text = stringResource(R.string.title_edit, "Entity"))
                 },
                 navigationIcon = {
                     IconButton(onClick = onClickBack) {

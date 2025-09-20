@@ -1,6 +1,11 @@
-<resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MissingTranslation"> <!-- TODO translate someday -->
     <string name="app_name">FrenDB</string>
-    <string name="choose_flavor">chose flavor</string>
-    <string name="choose_pickup_date">choose pickup</string>
-    <string name="summary">summary</string>
+    <string name="title_details">%1$s Details</string>
+    <string name="title_edit">Edit %1$s</string>
+    <string name="title_map">Entity Map</string>
+    <string name="title_entity_list">Entity List</string>
+    <string name="title_add_entity">Add Entity</string>
+    <string name="title_settings">Settings</string>
 </resources>

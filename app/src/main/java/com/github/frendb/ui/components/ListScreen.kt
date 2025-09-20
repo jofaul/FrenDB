@@ -34,10 +34,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.frendb.LocalAppContainer
+import com.github.frendb.R
 import com.github.frendb.model.Entity
 import com.github.frendb.viewmodel.MainViewModel
 
@@ -60,7 +62,7 @@ fun ListScreen(
     Scaffold(
         topBar = {
             TopAppBar(scrollBehavior = topAppBarScrollBehavior, title = {
-                Text(text = "asd")
+                Text(text = stringResource(R.string.title_entity_list))
             }, actions = {
                 IconButton(onClick = onSettingsClick) {
                     Icon(

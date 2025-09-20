@@ -15,7 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import com.github.frendb.R
 
 @Composable
 fun AddScreen(
@@ -28,7 +30,7 @@ fun AddScreen(
             TopAppBar(
                 scrollBehavior = topAppBarScrollBehavior,
                 title = {
-                    Text(text = "asd")
+                    Text(text = stringResource(R.string.title_add_entity))
                 },
                 navigationIcon = {
                     IconButton(onClick = onClickBack) {
