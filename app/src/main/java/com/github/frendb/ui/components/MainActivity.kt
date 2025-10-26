@@ -1,5 +1,6 @@
-package com.github.frendb
+package com.github.frendb.ui.components
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,16 +19,13 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSavedStateNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigation3.ui.rememberSceneSetupNavEntryDecorator
+import com.github.frendb.LocalAppContainer
 import com.github.frendb.di.AppContainer
 import com.github.frendb.di.Factory
+import com.github.frendb.model.Entity
 import com.github.frendb.model.User
-import com.github.frendb.ui.components.AddScreen
-import com.github.frendb.ui.components.DetailsScreen
-import com.github.frendb.ui.components.EditScreen
-import com.github.frendb.ui.components.ListScreen
-import com.github.frendb.ui.components.MapScreen
-import com.github.frendb.ui.components.SettingsScreen
 import com.github.frendb.ui.theme.FrenDBTheme
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlin.uuid.Uuid
 
@@ -42,22 +40,27 @@ data object ListScreenKey : NavKey
 data object SettingsScreenKey : NavKey
 
 @Serializable
-data object AddScreenKey : NavKey
+data object AddDialogKey : NavKey
 
 @Serializable
-data class EditScreenKey(val id: Uuid) : NavKey
+data class EditDialogKey(val entity: Entity) : NavKey
 
 @Serializable
-data class DetailsScreenKey(val id: Uuid) : NavKey
+data class DetailsScreenKey(val entity: Entity) : NavKey
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val factory = Factory(this.application)
+        val user = User(name = "jonathan", id = Uuid.parse("536990ad-ffff-47b2-b6d3-b69dcb50fb6d"))
         val container = AppContainer(
-            user = User(name = "jonathan", id = Uuid.parse("536990ad-ffff-47b2-b6d3-b69dcb50fb6d")),
-            factory = Factory(this.application)
+            user = user,
+            factory = factory
         )
+
+        createTestData(factory, user, true)
 
         setContent {
             CompositionLocalProvider(
@@ -72,6 +75,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    @SuppressLint("RestrictedApi")
+    private fun createTestData(factory: Factory, user: User, deleteAll: Boolean = false) {
+        val database = factory.createRoomDatabase()
+
+        database.getCoroutineScope().launch {
+
         }
     }
 }
@@ -91,7 +103,6 @@ fun NavApp() {
         entryProvider = entryProvider {
             entry<MapScreenKey> {
                 MapScreen(
-                    onMapClick = {},
                     onListClick = {
                         backStack.add(ListScreenKey)
                     },
@@ -99,14 +110,14 @@ fun NavApp() {
                         backStack.add(SettingsScreenKey)
                     },
                     onAddClick = {
-                        backStack.add(AddScreenKey)
-                    },
-                    onEditClick = {
-                        backStack.add(EditScreenKey(it.id))
+                        backStack.add(AddDialogKey)
                     },
                     onEntityClick = {
-                        backStack.add(DetailsScreenKey(it.id))
-                    }
+                        backStack.add(DetailsScreenKey(it))
+                    },
+                    onEditClick = {
+                        backStack.add(EditDialogKey(it))
+                    },
                 )
             }
             entry<ListScreenKey> {
@@ -115,19 +126,18 @@ fun NavApp() {
                         backStack.removeIf { it is ListScreenKey }
                         backStack.add(MapScreenKey)
                     },
-                    onListClick = {},
                     onSettingsClick = {
                         backStack.add(SettingsScreenKey)
                     },
                     onAddClick = {
-                        backStack.add(AddScreenKey)
-                    },
-                    onEditClick = {
-                        backStack.add(EditScreenKey(it.id))
+                        backStack.add(AddDialogKey)
                     },
                     onEntityClick = {
-                        backStack.add(DetailsScreenKey(it.id))
-                    }
+                        backStack.add(DetailsScreenKey(it))
+                    },
+                    onEditClick = {
+                        backStack.add(EditDialogKey(it))
+                    },
                 )
             }
             entry<SettingsScreenKey> {
@@ -137,26 +147,26 @@ fun NavApp() {
                     }
                 )
             }
-            entry<EditScreenKey> { entity ->
-                EditScreen(
-                    id = entity.id,
+            entry<EditDialogKey> {
+                EditDialog(
+                    entity = it.entity,
                     onClickBack = {
-                        backStack.removeIf { it is EditScreenKey }
+                        backStack.removeIf { it is EditDialogKey }
                     }
                 )
             }
-            entry<DetailsScreenKey> { entity ->
-                DetailsScreen(
-                    id = entity.id,
+            entry<DetailsScreenKey> {
+                DetailsDialog(
+                    entity = it.entity,
                     onClickBack = {
                         backStack.removeIf { it is DetailsScreenKey }
                     }
                 )
             }
-            entry<AddScreenKey> {
-                AddScreen(
+            entry<AddDialogKey> {
+                AddDialog(
                     onClickBack = {
-                        backStack.removeIf { it is AddScreenKey }
+                        backStack.removeIf { it is AddDialogKey }
                     }
                 )
             }

@@ -12,40 +12,27 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.viewmodel.CreationExtras
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.github.frendb.LocalAppContainer
 import com.github.frendb.R
-import com.github.frendb.viewmodel.EntityViewModel
-import com.github.frendb.viewmodel.EntityViewModel.Companion.ENTITY_ID_KEY
+import com.github.frendb.model.Entity
 import kotlin.uuid.Uuid
 
 @Composable
-fun DetailsScreen(
+fun EditDialog(
+    entity: Entity,
     onClickBack: () -> Unit,
-    id: Uuid,
     modifier: Modifier = Modifier,
-    viewModel: EntityViewModel = viewModel(
-        factory = LocalAppContainer.current.entityViewModelFactory,
-        extras = CreationExtras {
-            set(ENTITY_ID_KEY, id)
-        },
-    ),
 ) {
-    val state = viewModel.state.collectAsState().value
-
     val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     Scaffold(
         topBar = {
             TopAppBar(
                 scrollBehavior = topAppBarScrollBehavior,
                 title = {
-                    Text(text = stringResource(R.string.title_details, "Entity"))
+                    Text(text = stringResource(R.string.title_edit, "Entity"))
                 },
                 navigationIcon = {
                     IconButton(onClick = onClickBack) {
@@ -65,7 +52,7 @@ fun DetailsScreen(
                 .padding(paddingValues)
                 .consumeWindowInsets(paddingValues),
         ) {
-            Text("Details " + ((state as? EntityViewModel.State.Content)?.entity?.name ?: "null"))
+            Text("Edit ${entity.name}")
         }
     }
 }

@@ -16,13 +16,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import com.github.frendb.R
-import kotlin.uuid.Uuid
 
 @Composable
-fun EditScreen(
+fun AddDialog(
     onClickBack: () -> Unit,
-    id: Uuid,
     modifier: Modifier = Modifier,
 ) {
     val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -31,7 +30,7 @@ fun EditScreen(
             TopAppBar(
                 scrollBehavior = topAppBarScrollBehavior,
                 title = {
-                    Text(text = stringResource(R.string.title_edit, "Entity"))
+                    Text(text = stringResource(R.string.title_add_entity))
                 },
                 navigationIcon = {
                     IconButton(onClick = onClickBack) {
@@ -51,7 +50,9 @@ fun EditScreen(
                 .padding(paddingValues)
                 .consumeWindowInsets(paddingValues),
         ) {
-            Text("Edit $id")
+            Text(
+                text = "AddScreen", textAlign = TextAlign.Center
+            )
         }
     }
 }

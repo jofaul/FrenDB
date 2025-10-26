@@ -12,25 +12,41 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.github.frendb.LocalAppContainer
 import com.github.frendb.R
+import com.github.frendb.model.Entity
+import com.github.frendb.viewmodel.EntityViewModel
+import com.github.frendb.viewmodel.EntityViewModel.Companion.ENTITY_ID_KEY
+import kotlin.uuid.Uuid
 
 @Composable
-fun AddScreen(
+fun DetailsDialog(
+    entity: Entity,
     onClickBack: () -> Unit,
     modifier: Modifier = Modifier,
+    viewModel: EntityViewModel = viewModel(
+        factory = LocalAppContainer.current.entityViewModelFactory,
+        extras = CreationExtras {
+            set(ENTITY_ID_KEY, entity.id)
+        },
+    ),
 ) {
+    val state = viewModel.state.collectAsState().value
+
     val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     Scaffold(
         topBar = {
             TopAppBar(
                 scrollBehavior = topAppBarScrollBehavior,
                 title = {
-                    Text(text = stringResource(R.string.title_add_entity))
+                    Text(text = stringResource(R.string.title_details, "Entity"))
                 },
                 navigationIcon = {
                     IconButton(onClick = onClickBack) {
@@ -50,9 +66,7 @@ fun AddScreen(
                 .padding(paddingValues)
                 .consumeWindowInsets(paddingValues),
         ) {
-            Text(
-                text = "AddScreen", textAlign = TextAlign.Center
-            )
+            Text("Details " + ((state as? EntityViewModel.State.Content)?.entity?.name ?: "null"))
         }
     }
 }

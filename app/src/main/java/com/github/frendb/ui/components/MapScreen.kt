@@ -81,50 +81,74 @@ import kotlin.math.max
 import kotlin.random.Random
 import kotlin.uuid.Uuid
 import androidx.core.graphics.withSave
+import com.github.frendb.model.Connection
+import kotlin.collections.mapNotNull
 
+enum class GraphViewMode {
+    WhoKnowsWho, Full
+}
+data class CurrentTheme(
+    val primary: Color,
+    val onPrimary: Color,
+    val secondary: Color,
+    val onSecondary: Color,
+    val surface: Color,
+)
 
 @Composable
 fun MapScreen(
-    onMapClick: () -> Unit,
     onListClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onAddClick: () -> Unit,
     onEntityClick: (Entity) -> Unit,
     onEditClick: (Entity) -> Unit,
+    onDeleteClick: (Entity) -> Unit,
     modifier: Modifier = Modifier,
-    ne: Pair<List<Node>, List<Edge>> = generateRandomGraph(30, 20),
     userId: Uuid? = null,
     viewModel: MainViewModel = viewModel(
         factory = LocalAppContainer.current.mainViewModelFactory,
     ),
 ) {
-    val uiState by viewModel.homeUiState.collectAsState()
+    val uiState by viewModel.mapScreenUiState.collectAsState()
+    var mode by remember { mutableStateOf(GraphViewMode.WhoKnowsWho) }
 
-    val nodes by remember { mutableStateOf(ne.first) }
-    val edges by remember { mutableStateOf(ne.second) }
+    val nodes by remember(mode, uiState.entities, uiState.connections) {
+        mutableStateOf(
+            toNodes(
+                uiState.entities, mode
+            )
+        )
+    }
+    val edges by remember(mode, uiState.entities, uiState.connections) {
+        mutableStateOf(
+            toEdges(
+                uiState.entities, uiState.connections, mode
+            )
+        )
+    }
+
+    val typeToIconMapping: Map<String, ImageBitmap> = mapOf(
+        NodeType.Person.toString() to ImageBitmap.imageResource(R.drawable.img_person),
+        NodeType.School.toString() to ImageBitmap.imageResource(R.drawable.img_school),
+        NodeType.Work.toString() to ImageBitmap.imageResource(R.drawable.img_work),
+        NodeType.Party.toString() to ImageBitmap.imageResource(R.drawable.img_party)
+    )
 
     var scale by remember { mutableFloatStateOf(1f) }
-
-    val nodeTypeIcons: Map<NodeType, ImageBitmap> = mapOf(
-        NodeType.PERSON to ImageBitmap.imageResource(R.drawable.img_person),
-        NodeType.SCHOOL to ImageBitmap.imageResource(R.drawable.img_school),
-        NodeType.WORK to ImageBitmap.imageResource(R.drawable.img_work),
-        NodeType.PARTY to ImageBitmap.imageResource(R.drawable.img_party)
-    )
 
     var selectedNode by remember { mutableStateOf<Node?>(null) }
 
     val nodeRadius = 80f
     val nodePositions = remember(nodes) { calculateForceDirectedLayout(nodes, edges) }
     val nodeColor = MaterialTheme.colorScheme.primary
+    val contextNodeColor = MaterialTheme.colorScheme.secondary
     val edgeColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
     val labelColor = MaterialTheme.colorScheme.onPrimary
+    val contextLabelColor = MaterialTheme.colorScheme.onSecondary
 
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val focusNodeId = "Node A Node Node"
-    // val focusNodeId = userId.toString()
-    val focusPos = nodePositions[focusNodeId]
+    val focusPos = nodePositions[userId]
     val screenCenter = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
 
     val offset = remember {
@@ -152,7 +176,14 @@ fun MapScreen(
         }
     }
 
-    val textPaint = TextPaint().apply {
+    val labelPaint = TextPaint().apply {
+        isAntiAlias = true
+        textAlign = Paint.Align.CENTER
+        textSize = 32f
+        color = labelColor.toArgb()
+    }
+
+    val contextLabelPaint = TextPaint().apply {
         isAntiAlias = true
         textAlign = Paint.Align.CENTER
         textSize = 32f
@@ -222,6 +253,15 @@ fun MapScreen(
             TopAppBar(scrollBehavior = topAppBarScrollBehavior, title = {
                 Text(text = stringResource(R.string.title_map))
             }, actions = {
+                IconButton(onClick = {
+                    mode = if (mode == GraphViewMode.WhoKnowsWho) GraphViewMode.Full
+                    else GraphViewMode.WhoKnowsWho
+                }) {
+                    Icon(
+                        // TOOD get better icon
+                        imageVector = Icons.Default.Info, contentDescription = "Toggle View"
+                    )
+                }
                 IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = Icons.Filled.Settings, contentDescription = "Settings"
@@ -241,7 +281,7 @@ fun MapScreen(
                     )
                 }
             }, actions = {
-                IconButton(onClick = onMapClick, enabled = false) {
+                IconButton(onClick = {}, enabled = false) {
                     Icon(
                         // TODO add real map icon here
                         imageVector = Icons.Filled.Home, contentDescription = "Home"
@@ -260,7 +300,7 @@ fun MapScreen(
                 .padding(paddingValues)
                 .background(MaterialTheme.colorScheme.background)
                 .onSizeChanged { canvasSize = it } // ✅ Captures layout size
-                .then(pointerModifier)
+            .then(pointerModifier)
                 .then(gestureModifier)) {
 
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -283,29 +323,33 @@ fun MapScreen(
                         val pos = nodePositions[node.id] ?: Offset.Zero
                         val radius = nodeRadius
                         val labelMaxWidth = radius * 2 - 16f // padding
-                        val icon = nodeTypeIcons[node.type]
+                        val icon = typeToIconMapping[node.type]
 
                         drawIntoCanvas { canvas ->
                             val nativeCanvas = canvas.nativeCanvas
 
-                            // Paint for the node circle (with shadow)
+                            val isContext = node.type != NodeType.Person.toString()
+                            val paintColor = if (isContext) contextNodeColor else nodeColor
+                            val shape = if (isContext) "square" else "circle"
+                            val textPaint = if (isContext) contextLabelPaint else labelPaint
+
                             val frameworkPaint = Paint().apply {
                                 isAntiAlias = true
-                                color = nodeColor.toArgb()
-                                setShadowLayer(
-                                    12f,
-                                    0f,
-                                    4f,
-                                    Color.Black.copy(alpha = 0.3f).toArgb()
-                                )
+                                color = paintColor.toArgb()
+                                setShadowLayer(12f, 0f, 4f, Color.Black.copy(alpha = 0.3f).toArgb())
                             }
 
                             // Truncate label based on available width
-                            val truncatedLabel = truncateLabel(node.label, labelMaxWidth, textPaint)
+                            val truncatedLabel = truncateLabel(node.label, labelMaxWidth, labelPaint)
 
                             nativeCanvas.withSave {
-                                // Draw the circle
-                                nativeCanvas.drawCircle(pos.x, pos.y, radius, frameworkPaint)
+                                if (shape == "circle") {
+                                    nativeCanvas.drawCircle(pos.x, pos.y, radius, frameworkPaint)
+                                } else {
+                                    nativeCanvas.drawRect(
+                                        pos.x - radius, pos.y - radius, pos.x + radius, pos.y + radius, frameworkPaint
+                                    )
+                                }
 
                                 // Draw the label text vertically centered in the circle
                                 val yOffset = textPaint.fontMetrics.let { fm ->
@@ -314,16 +358,14 @@ fun MapScreen(
                                 }
 
                                 nativeCanvas.drawText(
-                                    truncatedLabel,
-                                    pos.x,
-                                    pos.y + yOffset,
-                                    textPaint
+                                    truncatedLabel, pos.x, pos.y + yOffset, textPaint
                                 )
 
                                 icon?.let {
                                     val iconSize = 16.dp.toPx()
                                     val iconLeft = pos.x - iconSize / 2
-                                    val iconTop = pos.y - nodeRadius + 8f // position near top inside node
+                                    val iconTop =
+                                        pos.y - nodeRadius + 8f // position near top inside node
 
                                     drawImage(
                                         image = it,
@@ -369,8 +411,7 @@ fun MapScreen(
                         Row(
                             modifier = Modifier
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .wrapContentWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                                .wrapContentWidth(), verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Info,
@@ -394,38 +435,22 @@ fun MapScreen(
                 onDismissRequest = { menuVisible = false },
                 offset = DpOffset(
                     x = with(LocalDensity.current) { menuPosition.x.toDp() },
-                    y = with(LocalDensity.current) { menuPosition.y.toDp() }
-                )
+                    y = with(LocalDensity.current) { menuPosition.y.toDp() })
             ) {
-                DropdownMenuItem(
-                    text = { Text("Edit") },
-                    onClick = {
-                        // handle edit
-                        menuNode?.let { }
-                        menuVisible = false
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Delete") },
-                    onClick = {
-                        // Handle delete
-                        menuNode?.let { }
-                        menuVisible = false
-                    }
-                )
+                DropdownMenuItem(text = { Text("Edit") }, onClick = {
+                    // handle edit
+                    menuNode?.let { }
+                    menuVisible = false
+                })
+                DropdownMenuItem(text = { Text("Delete") }, onClick = {
+                    // Handle delete
+                    menuNode?.let { }
+                    menuVisible = false
+                })
             }
 
         }
     }
-}
-
-fun generateNodePositions(nodes: List<Node>, spacing: Float): Map<String, Offset> {
-    val columns = 4
-    return nodes.mapIndexed { index, node ->
-        val row = index / columns
-        val col = index % columns
-        node.id to Offset(150f + col * spacing, 150f + row * spacing)
-    }.toMap()
 }
 
 fun truncateLabel(label: String, maxWidthPx: Float, paint: TextPaint?): String {
@@ -441,7 +466,7 @@ fun calculateForceDirectedLayout(
     repulsion: Float = 50000f,
     springLength: Float = 300f,
     springStrength: Float = 0.01f
-): Map<String, Offset> {
+): Map<Uuid, Offset> {
     val rand = Random(System.currentTimeMillis())
 
     // Start with random positions
@@ -453,7 +478,7 @@ fun calculateForceDirectedLayout(
     val velocities = nodes.associate { it.id to Offset.Zero }.toMutableMap()
 
     repeat(iterations) {
-        val forces = mutableMapOf<String, Offset>()
+        val forces = mutableMapOf<Uuid, Offset>()
 
         // Initialize all forces to zero
         nodes.forEach { node -> forces[node.id] = Offset.Zero }
@@ -505,43 +530,56 @@ fun calculateForceDirectedLayout(
 
 
 enum class NodeType {
-    PERSON, SCHOOL, WORK, PLACE, PARTY
+    Person, School, Work, Place, Party
 }
-data class Node(val id: String, val label: String, val type: NodeType? = NodeType.PERSON)
-data class Edge(val from: String, val to: String)
 
-fun generateRandomGraph(
-    nodeCount: Int = 10, edgeCount: Int = 15
-): Pair<List<Node>, List<Edge>> {
-    val alphabet = ('A'..'Z').toList()
+enum class EdgeType {
+    NORMAL, LIGHT
+}
 
-    // Generate nodes with unique IDs and labels
-    val nodes = List(nodeCount) { index ->
-        val label = if (index < alphabet.size) {
-            "Node ${alphabet[index]} Node Node"
-        } else {
-            "Node ${alphabet[index % alphabet.size]}${index / alphabet.size}"
-        }
-        Node(id = label, label = label)
-    }
+data class Node(val id: Uuid, val label: String, val type: String = NodeType.Person.toString())
+data class Edge(
+    val from: Uuid,
+    val to: Uuid,
+    val annotation: String? = null,
+    val type: EdgeType = EdgeType.NORMAL
+)
 
-    // Generate random edges (undirected for simplicity, no self-loops or duplicates)
-    val existingEdges = mutableSetOf<Pair<String, String>>()
-    val edges = mutableListOf<Edge>()
-
-    val allNodeIds = nodes.map { it.id }
-
-    val rand = java.util.Random()
-
-    while (edges.size < edgeCount) {
-        val from = allNodeIds[rand.nextInt(nodeCount)]
-        val to = allNodeIds[rand.nextInt(nodeCount)]
-
-        if (from != to && !existingEdges.contains(from to to) && !existingEdges.contains(to to from)) {
-            edges.add(Edge(from, to))
-            existingEdges.add(from to to)
+private fun toEdges(
+    entities: List<Entity>, connections: List<Connection>, mode: GraphViewMode
+): List<Edge> {
+    if (mode == GraphViewMode.Full) {
+        return connections.map {
+            Edge(it.entityA, it.connectingEntity)
+            Edge(it.connectingEntity, it.entityB)
         }
     }
 
-    return nodes to edges
+    val idToEntity = entities.associateBy { it.id }
+
+    return connections.mapNotNull {
+        if (idToEntity[it.entityA]?.type == NodeType.Person.toString() && idToEntity[it.entityA]?.type == NodeType.Person.toString()) {
+            Edge(it.entityA, it.entityB)
+        } else null
+    }
+}
+
+private fun toNodes(
+    entities: List<Entity>, mode: GraphViewMode
+): List<Node> {
+    return when (mode) {
+        GraphViewMode.WhoKnowsWho -> entities.filter { it.type == NodeType.Person.toString() }.map {
+            Node(id = it.id, label = getLabel(it), type = it.type)
+        }
+
+        GraphViewMode.Full -> entities.map {
+            Node(id = it.id, label = getLabel(it), type = it.type)
+        }
+    }
+}
+
+private fun getLabel(entity: Entity): String {
+    // TODO actual handling of length etc
+    // shorten to Max M. e.g.?
+    return entity.name
 }

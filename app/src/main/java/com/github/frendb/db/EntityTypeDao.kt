@@ -10,6 +10,9 @@ import kotlin.uuid.ExperimentalUuidApi
 
 @Dao
 interface EntityTypeDao {
+    @Query("select * from entity_type where name = :name")
+    suspend fun getByName(name: String) : EntityType?
+
     @Insert
     suspend fun insert(entityType: EntityType)
 
