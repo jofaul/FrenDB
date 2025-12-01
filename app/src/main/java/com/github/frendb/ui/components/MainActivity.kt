@@ -46,6 +46,9 @@ data object AddDialogKey : NavKey
 data class EditDialogKey(val entity: Entity) : NavKey
 
 @Serializable
+data class DeleteDialogKey(val entity: Entity) : NavKey
+
+@Serializable
 data class DetailsScreenKey(val entity: Entity) : NavKey
 
 class MainActivity : ComponentActivity() {
@@ -117,6 +120,9 @@ fun NavApp() {
                     },
                     onEditClick = {
                         backStack.add(EditDialogKey(it))
+                    },
+                    onDeleteClick = {
+                        backStack.add(DeleteDialogKey(it))
                     },
                 )
             }
