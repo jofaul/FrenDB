@@ -6,7 +6,6 @@ import androidx.room.Insert
 import androidx.room.Query
 import com.github.frendb.model.Entity
 import com.github.frendb.model.EntityType
-import kotlin.uuid.ExperimentalUuidApi
 
 @Dao
 interface EntityTypeDao {

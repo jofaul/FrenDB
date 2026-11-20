@@ -12,13 +12,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.entry
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
-import androidx.navigation3.runtime.rememberSavedStateNavEntryDecorator
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
-import androidx.navigation3.ui.rememberSceneSetupNavEntryDecorator
 import com.github.frendb.LocalAppContainer
 import com.github.frendb.di.AppContainer
 import com.github.frendb.di.Factory
@@ -95,15 +95,9 @@ class MainActivity : ComponentActivity() {
 fun NavApp() {
     val backStack = rememberNavBackStack(MapScreenKey)
 
-    NavDisplay(
-        backStack = backStack,
-        entryDecorators = listOf(
-            rememberSceneSetupNavEntryDecorator(),
-            rememberSavedStateNavEntryDecorator(),
-            rememberViewModelStoreNavEntryDecorator(),
-        ),
-        onBack = { keysToRemove -> repeat(keysToRemove) { backStack.removeLastOrNull() } },
-        entryProvider = entryProvider {
+    val entryProvider = entryProvider<NavKey>(
+        { key -> NavEntry(key) { } },
+        {
             entry<MapScreenKey> {
                 MapScreen(
                     onListClick = {
@@ -176,6 +170,28 @@ fun NavApp() {
                     }
                 )
             }
-        },
+            entry<DeleteDialogKey> {
+                DeleteDialog(
+                    entity = it.entity,
+                    onDismissRequest = {
+                        backStack.removeIf { key -> key is DeleteDialogKey }
+                    },
+                    onConfirmation = {
+                        backStack.removeIf { key -> key is DeleteDialogKey }
+                    }
+                )
+            }
+        }
+    )
+
+    NavDisplay(
+        backStack = backStack,
+        onBack = { backStack.removeLastOrNull() },
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator(),
+        ),
+        sceneStrategies = listOf(SinglePaneSceneStrategy()),
+        entryProvider = entryProvider,
     )
 }

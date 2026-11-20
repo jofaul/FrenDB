@@ -15,6 +15,7 @@ import kotlinx.serialization.json.Json
 class Factory(
     private val app: Application,
 ) {
+
     fun createRoomDatabase(): AppDatabase {
         val dbFile = app.getDatabasePath(DATABASE_NAME)
         return Room
@@ -22,6 +23,7 @@ class Factory(
                 context = app,
                 name = dbFile.absolutePath,
             )
+            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
     }
 

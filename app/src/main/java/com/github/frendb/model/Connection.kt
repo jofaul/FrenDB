@@ -37,6 +37,12 @@ import kotlin.uuid.Uuid
             onDelete = ForeignKey.CASCADE
         ),
     ],
+    indices = [
+        androidx.room.Index(value = ["creator_id"]),
+        androidx.room.Index(value = ["entity_a", "creator_id"]),
+        androidx.room.Index(value = ["entity_b", "creator_id"]),
+        androidx.room.Index(value = ["connecting_entity", "creator_id"]),
+    ]
 )
 data class Connection(
     @SerialName("id") val id: Uuid = Uuid.random(),

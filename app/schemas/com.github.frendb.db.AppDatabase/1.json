@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "e9d975f54dfdb309577c7db06021496e",
+    "identityHash": "e8e8620a3908f1064f2eb7b7ac528cc7",
     "entities": [
       {
         "tableName": "User",
@@ -93,6 +93,15 @@
           ]
         },
         "indices": [
+          {
+            "name": "index_Entity_creator_id",
+            "unique": false,
+            "columnNames": [
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Entity_creator_id` ON `${TABLE_NAME}` (`creator_id`)"
+          },
           {
             "name": "index_Entity_type",
             "unique": false,
@@ -185,6 +194,47 @@
             "creator_id"
           ]
         },
+        "indices": [
+          {
+            "name": "index_Connection_creator_id",
+            "unique": false,
+            "columnNames": [
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Connection_creator_id` ON `${TABLE_NAME}` (`creator_id`)"
+          },
+          {
+            "name": "index_Connection_entity_a_creator_id",
+            "unique": false,
+            "columnNames": [
+              "entity_a",
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Connection_entity_a_creator_id` ON `${TABLE_NAME}` (`entity_a`, `creator_id`)"
+          },
+          {
+            "name": "index_Connection_entity_b_creator_id",
+            "unique": false,
+            "columnNames": [
+              "entity_b",
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Connection_entity_b_creator_id` ON `${TABLE_NAME}` (`entity_b`, `creator_id`)"
+          },
+          {
+            "name": "index_Connection_connecting_entity_creator_id",
+            "unique": false,
+            "columnNames": [
+              "connecting_entity",
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Connection_connecting_entity_creator_id` ON `${TABLE_NAME}` (`connecting_entity`, `creator_id`)"
+          }
+        ],
         "foreignKeys": [
           {
             "table": "User",
@@ -276,6 +326,37 @@
             "duplicate_entity_id"
           ]
         },
+        "indices": [
+          {
+            "name": "index_duplicate_entities_creator_id",
+            "unique": false,
+            "columnNames": [
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_duplicate_entities_creator_id` ON `${TABLE_NAME}` (`creator_id`)"
+          },
+          {
+            "name": "index_duplicate_entities_entity_id_creator_id",
+            "unique": false,
+            "columnNames": [
+              "entity_id",
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_duplicate_entities_entity_id_creator_id` ON `${TABLE_NAME}` (`entity_id`, `creator_id`)"
+          },
+          {
+            "name": "index_duplicate_entities_duplicate_entity_id_creator_id",
+            "unique": false,
+            "columnNames": [
+              "duplicate_entity_id",
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_duplicate_entities_duplicate_entity_id_creator_id` ON `${TABLE_NAME}` (`duplicate_entity_id`, `creator_id`)"
+          }
+        ],
         "foreignKeys": [
           {
             "table": "User",
@@ -319,7 +400,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e9d975f54dfdb309577c7db06021496e')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e8e8620a3908f1064f2eb7b7ac528cc7')"
     ]
   }
 }

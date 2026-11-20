@@ -20,7 +20,8 @@ import kotlin.uuid.Uuid
         parentColumns = arrayOf("id"),
         childColumns = arrayOf("creator_id"),
         onDelete = ForeignKey.CASCADE
-    )]
+    )],
+    indices = [androidx.room.Index(value = ["creator_id"])]
 )
 data class Entity(
     @SerialName("id") val id: Uuid = Uuid.random(),

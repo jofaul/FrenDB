@@ -29,6 +29,11 @@ import kotlin.uuid.Uuid
             childColumns = arrayOf("duplicate_entity_id", "creator_id"),
             onDelete = ForeignKey.CASCADE
         ),
+    ],
+    indices = [
+        androidx.room.Index(value = ["creator_id"]),
+        androidx.room.Index(value = ["entity_id", "creator_id"]),
+        androidx.room.Index(value = ["duplicate_entity_id", "creator_id"]),
     ]
 )
 data class DuplicateEntity(

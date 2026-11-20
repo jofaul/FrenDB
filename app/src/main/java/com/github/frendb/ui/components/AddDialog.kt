@@ -1,7 +1,6 @@
 package com.github.frendb.ui.components
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -47,8 +46,7 @@ fun AddDialog(
             contentAlignment = Alignment.Center,
             modifier = modifier
                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
-                .padding(paddingValues)
-                .consumeWindowInsets(paddingValues),
+                .padding(paddingValues),
         ) {
             Text(
                 text = "AddScreen", textAlign = TextAlign.Center
