@@ -1,8 +1,6 @@
 package com.github.frendb.ui.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,13 +11,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -191,23 +191,23 @@ fun EntityFormContent(
         )
 
         // Type dropdown
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { typeExpanded = true }
+        ExposedDropdownMenuBox(
+            expanded = typeExpanded,
+            onExpandedChange = { typeExpanded = it },
         ) {
             OutlinedTextField(
                 value = selectedType ?: "",
                 onValueChange = {},
                 readOnly = true,
-                enabled = false,
                 label = { Text(stringResource(R.string.label_type)) },
                 isError = typeError,
                 supportingText = if (typeError) { { Text(stringResource(R.string.error_type_required)) } } else null,
-                trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
             )
-            DropdownMenu(
+            ExposedDropdownMenu(
                 expanded = typeExpanded,
                 onDismissRequest = { typeExpanded = false },
             ) {
@@ -328,23 +328,23 @@ fun EntityFormContent(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Related entity dropdown
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { relOtherExpanded = true }
+                ExposedDropdownMenuBox(
+                    expanded = relOtherExpanded,
+                    onExpandedChange = { relOtherExpanded = it },
                 ) {
                     OutlinedTextField(
                         value = relOtherEntity?.name ?: "",
                         onValueChange = {},
                         readOnly = true,
-                        enabled = false,
                         label = { Text(stringResource(R.string.label_related_entity)) },
                         isError = relOtherError,
                         supportingText = if (relOtherError) { { Text(stringResource(R.string.error_select_entity)) } } else null,
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = relOtherExpanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     )
-                    DropdownMenu(
+                    ExposedDropdownMenu(
                         expanded = relOtherExpanded,
                         onDismissRequest = { relOtherExpanded = false },
                     ) {
@@ -362,23 +362,23 @@ fun EntityFormContent(
                 }
 
                 // Connecting entity dropdown
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { relViaExpanded = true }
+                ExposedDropdownMenuBox(
+                    expanded = relViaExpanded,
+                    onExpandedChange = { relViaExpanded = it },
                 ) {
                     OutlinedTextField(
                         value = relViaEntity?.name ?: "",
                         onValueChange = {},
                         readOnly = true,
-                        enabled = false,
                         label = { Text(stringResource(R.string.label_connecting_entity)) },
                         isError = relViaError,
                         supportingText = if (relViaError) { { Text(stringResource(R.string.error_select_connection)) } } else null,
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = relViaExpanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     )
-                    DropdownMenu(
+                    ExposedDropdownMenu(
                         expanded = relViaExpanded,
                         onDismissRequest = { relViaExpanded = false },
                     ) {

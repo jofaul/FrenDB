@@ -57,9 +57,21 @@ fun DetailsDialog(
         it.entityA == currentEntity.id || it.entityB == currentEntity.id
     }
 
+    // For context entities (schools, parties, places...): the pairs of
+    // entities connected through this entity.
+    val throughConnections = mapState.connections.filter {
+        it.connectingEntity == currentEntity.id
+    }
+
     data class RelationRow(
         val otherEntity: Entity,
         val viaEntity: Entity?,
+        val details: String?,
+    )
+
+    data class ThroughRow(
+        val firstEntity: Entity,
+        val secondEntity: Entity,
         val details: String?,
     )
 
@@ -68,6 +80,12 @@ fun DetailsDialog(
         val other = allEntities.find { it.id == otherId } ?: return@mapNotNull null
         val via = allEntities.find { it.id == conn.connectingEntity }
         RelationRow(other, via, conn.details)
+    }
+
+    val throughRelations: List<ThroughRow> = throughConnections.mapNotNull { conn ->
+        val first = allEntities.find { it.id == conn.entityA } ?: return@mapNotNull null
+        val second = allEntities.find { it.id == conn.entityB } ?: return@mapNotNull null
+        ThroughRow(first, second, conn.details)
     }
 
     // Group by the connecting ("via") entity — each via entity is a section header,
@@ -143,10 +161,17 @@ fun DetailsDialog(
                 )
             } else {
                 grouped.forEach { (viaEntity, rows) ->
-                    // Via entity header: name + type
+                    // Via entity header: name + type, opens the via entity's details
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                enabled = viaEntity != null && onEntityClick != null,
+                            ) {
+                                viaEntity?.let { onEntityClick?.invoke(it) }
+                            }
+                            .padding(top = 12.dp, bottom = 4.dp),
                     ) {
                         Text(
                             text = viaEntity?.name ?: stringResource(R.string.no_connections),
@@ -205,6 +230,59 @@ fun DetailsDialog(
                         }
                         HorizontalDivider()
                     }
+                }
+            }
+
+            // For context entities: the pairs connected through this entity
+            if (throughRelations.isNotEmpty()) {
+                HorizontalDivider()
+
+                Text(
+                    text = stringResource(R.string.section_connected_through),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+
+                throughRelations.sortedBy { it.firstEntity.name }.forEach { row ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = row.firstEntity.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.clickable(
+                                        enabled = onEntityClick != null,
+                                    ) { onEntityClick?.invoke(row.firstEntity) },
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "↔",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = row.secondEntity.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.clickable(
+                                        enabled = onEntityClick != null,
+                                    ) { onEntityClick?.invoke(row.secondEntity) },
+                                )
+                            }
+                            row.details?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider()
                 }
             }
         }

@@ -130,6 +130,29 @@ class MapGraphTest {
     }
 
     @Test
+    fun `fitToNodes with nodeRadius keeps nodes fully on screen`() {
+        val positions = mapOf(
+            Uuid.random() to Offset(0f, 0f),
+            Uuid.random() to Offset(200f, 200f),
+        )
+        val canvas = IntSize(500, 500)
+        val radius = 10f
+
+        val (scale, offset) = fitToNodes(positions, canvas, nodeRadius = radius)
+
+        positions.values.forEach { pos ->
+            val left = pos.x * scale + offset.x - radius * scale
+            val right = pos.x * scale + offset.x + radius * scale
+            val top = pos.y * scale + offset.y - radius * scale
+            val bottom = pos.y * scale + offset.y + radius * scale
+            assertTrue("Node extends past left edge: $left", left >= 0f)
+            assertTrue("Node extends past right edge: $right <= ${canvas.width}", right <= canvas.width)
+            assertTrue("Node extends past top edge: $top", top >= 0f)
+            assertTrue("Node extends past bottom edge: $bottom <= ${canvas.height}", bottom <= canvas.height)
+        }
+    }
+
+    @Test
     fun `fitToNodes single node centers it`() {
         val id = Uuid.random()
         val positions = mapOf(id to Offset(500f, 300f))
@@ -201,6 +224,28 @@ class MapGraphTest {
 
         val p1 = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 99L)
         val p2 = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 99L)
+
+        assertEquals(p1, p2)
+    }
+
+    @Test
+    fun `calculateForceDirectedLayout is invariant to input order`() {
+        val nodes = listOf(
+            Node(Uuid.random(), "A"),
+            Node(Uuid.random(), "B"),
+            Node(Uuid.random(), "C"),
+            Node(Uuid.random(), "D"),
+        )
+        val edges = listOf(
+            Edge(nodes[0].id, nodes[1].id),
+            Edge(nodes[2].id, nodes[3].id),
+            Edge(nodes[1].id, nodes[3].id),
+        )
+
+        val p1 = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 42L)
+        val p2 = calculateForceDirectedLayout(
+            nodes.shuffled(), edges.shuffled(), iterations = 10, seed = 42L,
+        )
 
         assertEquals(p1, p2)
     }

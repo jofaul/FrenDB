@@ -1,21 +1,21 @@
 package com.github.frendb.ui.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -101,22 +101,22 @@ fun SettingsScreen(
                 text = stringResource(R.string.label_current_user),
                 style = MaterialTheme.typography.titleMedium,
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { userPickerExpanded = true }
+            ExposedDropdownMenuBox(
+                expanded = userPickerExpanded,
+                onExpandedChange = { userPickerExpanded = it },
             ) {
                 OutlinedTextField(
                     value = selectedUserName ?: "",
                     onValueChange = {},
                     readOnly = true,
-                    enabled = false,
                     leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                    trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = userPickerExpanded) },
                     placeholder = { Text(stringResource(R.string.no_user_selected)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                 )
-                DropdownMenu(
+                ExposedDropdownMenu(
                     expanded = userPickerExpanded,
                     onDismissRequest = { userPickerExpanded = false },
                 ) {

@@ -6,28 +6,20 @@ import android.text.TextUtils
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
@@ -39,8 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -52,11 +45,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -103,7 +94,7 @@ fun MapScreen(
     ),
 ) {
     val uiState by viewModel.mapScreenUiState.collectAsState()
-    var mode by remember { mutableStateOf(GraphViewMode.WhoKnowsWho) }
+    var mode by rememberSaveable { mutableStateOf(GraphViewMode.WhoKnowsWho) }
 
     val nodes by remember(mode, uiState.entities, uiState.connections) {
         mutableStateOf(
@@ -129,10 +120,8 @@ fun MapScreen(
 
     var scale by remember { mutableFloatStateOf(1f) }
 
-    var selectedNode by remember { mutableStateOf<Node?>(null) }
-
     val nodeRadius = 80f
-    val nodePositions = remember(nodes) { calculateForceDirectedLayout(nodes, edges) }
+    val nodePositions = remember(nodes, edges) { calculateForceDirectedLayout(nodes, edges) }
     val nodeColor = MaterialTheme.colorScheme.primary
     val contextNodeColor = MaterialTheme.colorScheme.secondary
     val edgeColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
@@ -144,7 +133,6 @@ fun MapScreen(
     val currentUserId by viewModel.currentUserId.collectAsState()
     val effectiveUserId = currentUserId ?: userId
     val focusPos = effectiveUserId?.let { nodePositions[it] }
-    val screenCenter = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
 
     val offset = remember {
         Animatable(Offset.Zero, Offset.VectorConverter)
@@ -170,14 +158,14 @@ fun MapScreen(
                 )
             } else {
                 // 2. No user: fit all nodes, or the densest cluster if too large
-                val (fitScale, fitOffset) = fitToNodes(nodePositions, canvasSize)
+                val (fitScale, fitOffset) = fitToNodes(nodePositions, canvasSize, nodeRadius)
                 if (fitScale >= MIN_FIT_SCALE || nodes.size <= MAX_FIT_NODES) {
                     scale = fitScale
                     offset.animateTo(fitOffset, animationSpec = tween(500, easing = FastOutSlowInEasing))
                 } else {
                     val clusterIds = findDensestCluster(nodes, edges)
                     val clusterPositions = nodePositions.filterKeys { it in clusterIds }
-                    val (clusterScale, clusterOffset) = fitToNodes(clusterPositions, canvasSize)
+                    val (clusterScale, clusterOffset) = fitToNodes(clusterPositions, canvasSize, nodeRadius)
                     scale = clusterScale
                     offset.animateTo(clusterOffset, animationSpec = tween(500, easing = FastOutSlowInEasing))
                 }
@@ -205,17 +193,23 @@ fun MapScreen(
 
     // Gesture detection
     val pointerModifier = Modifier.pointerInput(Unit) {
-        detectTransformGestures { _, pan, zoom, _ ->
-            scale *= zoom
+        detectTransformGestures { centroid, pan, zoom, _ ->
+            val oldScale = scale
+            val oldOffset = offset.value
+            val newScale = oldScale * zoom
+
+           val newOffset = (oldOffset - centroid) * (newScale / oldScale) + centroid + pan
+
+            scale = newScale
 
             scope.launch {
                 offset.stop() // Cancel ongoing animation
-                offset.snapTo(offset.value + pan) // Instantly update both x and y
+                offset.snapTo(newOffset)
             }
         }
     }
 
-    val gestureModifier = Modifier.pointerInput(scale, offset) {
+    val gestureModifier = Modifier.pointerInput(Unit) {
         detectTapGestures(onTap = { tapOffset ->
             val transformedTap = (tapOffset - offset.value) / scale
 
@@ -225,19 +219,7 @@ fun MapScreen(
             }
 
             if (clickedNode != null) {
-                selectedNode = clickedNode
-
-                val pos = nodePositions[clickedNode.id] ?: return@detectTapGestures
-                val target = screenCenter - pos * scale
-                scope.launch {
-                    offset.animateTo(
-                        target,
-                        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing)
-                    )
-                }
-            } else {
-                // Tap outside a node: hide the label
-                selectedNode = null
+                uiState.entities.find { it.id == clickedNode.id }?.let(onEntityClick)
             }
         }, onLongPress = { tapOffset ->
             val transformedTap = (tapOffset - offset.value) / scale
@@ -247,7 +229,6 @@ fun MapScreen(
             }
 
             clickedNode?.let {
-                selectedNode = null
                 menuNode = it
                 menuPosition = tapOffset
                 menuVisible = true
@@ -262,6 +243,34 @@ fun MapScreen(
             TopAppBar(scrollBehavior = topAppBarScrollBehavior, title = {
                 Text(text = stringResource(R.string.title_map))
             }, actions = {
+                SingleChoiceSegmentedButtonRow {
+                    SegmentedButton(
+                        selected = mode == GraphViewMode.WhoKnowsWho,
+                        onClick = { mode = GraphViewMode.WhoKnowsWho },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Default.People,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        label = { Text(stringResource(R.string.map_mode_people)) },
+                    )
+                    SegmentedButton(
+                        selected = mode == GraphViewMode.Full,
+                        onClick = { mode = GraphViewMode.Full },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Default.AccountTree,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        label = { Text(stringResource(R.string.map_mode_full)) },
+                    )
+                }
                 IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = Icons.Filled.Settings, contentDescription = "Settings"
@@ -303,33 +312,6 @@ fun MapScreen(
                 .onSizeChanged { canvasSize = it } // ✅ Captures layout size
             .then(pointerModifier)
                 .then(gestureModifier)) {
-
-            // Floating mode switch at the top-center of the map
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 8.dp)
-                    .shadow(4.dp, RoundedCornerShape(24.dp)),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
-            ) {
-                Switch(
-                    checked = mode == GraphViewMode.Full,
-                    onCheckedChange = { checked ->
-                        mode = if (checked) GraphViewMode.Full else GraphViewMode.WhoKnowsWho
-                    },
-                    thumbContent = {
-                        Icon(
-                            imageVector = if (mode == GraphViewMode.Full) Icons.Default.AccountTree
-                            else Icons.Default.People,
-                            contentDescription = stringResource(R.string.toggle_view),
-                            modifier = Modifier.size(14.dp),
-                        )
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
-            }
 
             Canvas(modifier = Modifier.fillMaxSize()) {
                 withTransform({
@@ -408,58 +390,6 @@ fun MapScreen(
                         }
                     }
 
-                }
-            }
-
-            selectedNode?.let { node ->
-                val pos = nodePositions[node.id]
-                if (pos != null) {
-                    val screenX = pos.x * scale + offset.value.x
-                    val screenY = pos.y * scale + offset.value.y
-
-                    // Animate label appearance (fade-in)
-                    val alphaAnim by animateFloatAsState(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 200),
-                        label = "LabelFade"
-                    )
-
-                    // Smart label offset: show above the node
-                    val labelOffsetX = screenX.toInt()
-                    val labelOffsetY = (screenY - nodeRadius - 48f).toInt() // 48dp above the node
-
-                    Surface(
-                        modifier = Modifier
-                            .offset { IntOffset(labelOffsetX, labelOffsetY) }
-                            .alpha(alphaAnim)
-                            .shadow(8.dp, shape = RoundedCornerShape(12.dp))
-                            .clickable {
-                                val entity = uiState.entities.find { it.id == node.id }
-                                if (entity != null) onEntityClick(entity)
-                            },
-                        tonalElevation = 6.dp,
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .wrapContentWidth(), verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Info,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = node.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
                 }
             }
 

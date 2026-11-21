@@ -57,7 +57,9 @@
     <string name="details_no_details">No details</string>
     <string name="section_connections">Connections</string>
     <string name="no_connections">No connections</string>
+    <string name="section_connected_through">Connected through this entity</string>
 
     <!-- map -->
-    <string name="toggle_view">Toggle view</string>
+    <string name="map_mode_people">People</string>
+    <string name="map_mode_full">All</string>
 </resources>

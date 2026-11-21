@@ -75,22 +75,25 @@ fun calculateForceDirectedLayout(
     springStrength: Float = 0.01f,
     seed: Long = 42L,
 ): Map<Uuid, Offset> {
+    val orderedNodes = nodes.sortedBy { it.id }
+    val orderedEdges = edges.sortedWith(compareBy({ it.from }, { it.to }))
+
     val rand = Random(seed)
 
     val positions =
-        nodes.associate { it.id to Offset(rand.nextFloat() * width, rand.nextFloat() * height) }
+        orderedNodes.associate { it.id to Offset(rand.nextFloat() * width, rand.nextFloat() * height) }
             .toMutableMap()
 
-    val velocities = nodes.associate { it.id to Offset.Zero }.toMutableMap()
+    val velocities = orderedNodes.associate { it.id to Offset.Zero }.toMutableMap()
 
     repeat(iterations) {
         val forces = mutableMapOf<Uuid, Offset>()
-        nodes.forEach { node -> forces[node.id] = Offset.Zero }
+        orderedNodes.forEach { node -> forces[node.id] = Offset.Zero }
 
-        for (i in nodes.indices) {
-            for (j in i + 1 until nodes.size) {
-                val nodeA = nodes[i]
-                val nodeB = nodes[j]
+        for (i in orderedNodes.indices) {
+            for (j in i + 1 until orderedNodes.size) {
+                val nodeA = orderedNodes[i]
+                val nodeB = orderedNodes[j]
                 val posA = positions[nodeA.id]!!
                 val posB = positions[nodeB.id]!!
                 val delta = posA - posB
@@ -104,7 +107,7 @@ fun calculateForceDirectedLayout(
             }
         }
 
-        for (edge in edges) {
+        for (edge in orderedEdges) {
             val fromPos = positions[edge.from]!!
             val toPos = positions[edge.to]!!
             val delta = toPos - fromPos
@@ -117,7 +120,7 @@ fun calculateForceDirectedLayout(
             forces[edge.to] = forces[edge.to]!! - force
         }
 
-        nodes.forEach { node ->
+        orderedNodes.forEach { node ->
             val id = node.id
             val force = forces[id]!!
             val velocity = (velocities[id]!! + force) * 0.85f
@@ -141,12 +144,15 @@ const val MAX_FIT_NODES = 40
 fun fitToNodes(
     positions: Map<Uuid, Offset>,
     canvasSize: IntSize,
+    nodeRadius: Float = 0f,
 ): Pair<Float, Offset> {
     if (positions.isEmpty() || canvasSize == IntSize.Zero) return Pair(1f, Offset.Zero)
-    val minX = positions.values.minOf { it.x }
-    val maxX = positions.values.maxOf { it.x }
-    val minY = positions.values.minOf { it.y }
-    val maxY = positions.values.maxOf { it.y }
+
+    val minX = positions.values.minOf { it.x } - nodeRadius
+    val maxX = positions.values.maxOf { it.x } + nodeRadius
+    val minY = positions.values.minOf { it.y } - nodeRadius
+    val maxY = positions.values.maxOf { it.y } + nodeRadius
+
     val bboxW = max(maxX - minX, 1f)
     val bboxH = max(maxY - minY, 1f)
     val scale = minOf(canvasSize.width / bboxW, canvasSize.height / bboxH) * 0.85f
