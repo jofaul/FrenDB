@@ -101,17 +101,20 @@ fun SettingsScreen(
                 text = stringResource(R.string.label_current_user),
                 style = MaterialTheme.typography.titleMedium,
             )
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { userPickerExpanded = true }
+            ) {
                 OutlinedTextField(
                     value = selectedUserName ?: "",
                     onValueChange = {},
                     readOnly = true,
+                    enabled = false,
                     leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                     trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
                     placeholder = { Text(stringResource(R.string.no_user_selected)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { userPickerExpanded = true },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 DropdownMenu(
                     expanded = userPickerExpanded,

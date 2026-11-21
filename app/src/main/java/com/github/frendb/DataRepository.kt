@@ -33,6 +33,9 @@ class DataRepository(
     private val database: AppDatabase,
     private val scope: CoroutineScope,
     private val prefs: SharedPreferences,
+    private val runTransaction: suspend (suspend () -> Unit) -> Unit = { block ->
+        database.withTransaction(block)
+    },
 ) {
 
     private val _currentUserId = MutableStateFlow<Uuid?>(loadCurrentUserId())
@@ -70,7 +73,7 @@ class DataRepository(
 
     fun getEntityTypes(): Flow<List<EntityType>> {
         scope.launch {
-            if (database.entityTypeDao().getAllAsFlow().let { true } && database.entityDao().count() < 1) {
+            if (database.entityDao().count() < 1) {
                 seedTestData()
             }
         }
@@ -102,7 +105,7 @@ class DataRepository(
         details: String?,
         relations: List<RelationDraft>,
     ) {
-        database.withTransaction {
+        runTransaction {
             val entity = Entity(creatorId = user.id, name = name, type = type, details = details)
             database.entityDao().insert(entity)
             for (r in relations) {
@@ -128,7 +131,7 @@ class DataRepository(
         relationsToAdd: List<RelationDraft>,
         connectionsToRemove: List<Connection>,
     ) {
-        database.withTransaction {
+        runTransaction {
             database.entityDao().update(
                 entity.copy(name = name, type = type, details = details)
             )
@@ -173,7 +176,7 @@ class DataRepository(
     }
 
     private suspend fun seedTestData() {
-        database.withTransaction {
+        runTransaction {
             if (database.userDao().getById(user.id) == null) {
                 database.userDao().insert(user)
             }
@@ -249,10 +252,3 @@ class DataRepository(
         }
     }
 }
-
-/** Combined data for the details screen. */
-data class EntityDetails(
-    val entity: Entity?,
-    val connections: List<Connection>,
-    val allEntities: List<Entity>,
-)

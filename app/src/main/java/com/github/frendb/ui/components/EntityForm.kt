@@ -191,18 +191,21 @@ fun EntityFormContent(
         )
 
         // Type dropdown
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { typeExpanded = true }
+        ) {
             OutlinedTextField(
                 value = selectedType ?: "",
                 onValueChange = {},
                 readOnly = true,
+                enabled = false,
                 label = { Text(stringResource(R.string.label_type)) },
                 isError = typeError,
                 supportingText = if (typeError) { { Text(stringResource(R.string.error_type_required)) } } else null,
                 trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { typeExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
             )
             DropdownMenu(
                 expanded = typeExpanded,
@@ -325,18 +328,21 @@ fun EntityFormContent(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Related entity dropdown
-                Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { relOtherExpanded = true }
+                ) {
                     OutlinedTextField(
                         value = relOtherEntity?.name ?: "",
                         onValueChange = {},
                         readOnly = true,
+                        enabled = false,
                         label = { Text(stringResource(R.string.label_related_entity)) },
                         isError = relOtherError,
                         supportingText = if (relOtherError) { { Text(stringResource(R.string.error_select_entity)) } } else null,
                         trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { relOtherExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     DropdownMenu(
                         expanded = relOtherExpanded,
@@ -356,18 +362,21 @@ fun EntityFormContent(
                 }
 
                 // Connecting entity dropdown
-                Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { relViaExpanded = true }
+                ) {
                     OutlinedTextField(
                         value = relViaEntity?.name ?: "",
                         onValueChange = {},
                         readOnly = true,
+                        enabled = false,
                         label = { Text(stringResource(R.string.label_connecting_entity)) },
                         isError = relViaError,
                         supportingText = if (relViaError) { { Text(stringResource(R.string.error_select_connection)) } } else null,
                         trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { relViaExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     DropdownMenu(
                         expanded = relViaExpanded,

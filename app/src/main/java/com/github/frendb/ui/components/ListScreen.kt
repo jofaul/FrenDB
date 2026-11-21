@@ -49,7 +49,6 @@ import com.github.frendb.LocalAppContainer
 import com.github.frendb.R
 import com.github.frendb.model.Entity
 import com.github.frendb.viewmodel.MainViewModel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 @Composable
