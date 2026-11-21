@@ -1,6 +1,7 @@
 package com.github.frendb.di
 
 import android.app.Application
+import android.content.Context
 import androidx.room.Room
 import com.github.frendb.db.AppDatabase
 import com.github.frendb.db.DATABASE_NAME
@@ -37,6 +38,10 @@ class Factory(
             // TODO actual apiUrl
             apiUrl = "https://localhost:8080/friends",
         )
+
+    val prefs by lazy {
+        app.getSharedPreferences("frendb_prefs", Context.MODE_PRIVATE)
+    }
 
     val json = Json { ignoreUnknownKeys = true }
 

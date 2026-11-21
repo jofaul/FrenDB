@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import com.github.frendb.model.DuplicateEntity
 import com.github.frendb.model.Entity
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +14,9 @@ import kotlin.uuid.Uuid
 interface EntityDao {
     @Insert
     suspend fun insert(entity: Entity)
+
+    @Update
+    suspend fun update(entity: Entity)
 
     @Delete
     suspend fun delete(entity: Entity)

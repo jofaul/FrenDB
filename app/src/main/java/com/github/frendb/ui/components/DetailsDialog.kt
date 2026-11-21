@@ -1,52 +1,88 @@
 package com.github.frendb.ui.components
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.frendb.LocalAppContainer
 import com.github.frendb.R
 import com.github.frendb.model.Entity
-import com.github.frendb.viewmodel.EntityViewModel
-import com.github.frendb.viewmodel.EntityViewModel.Companion.ENTITY_ID_KEY
-import kotlin.uuid.Uuid
+import com.github.frendb.viewmodel.MainViewModel
 
 @Composable
 fun DetailsDialog(
     entity: Entity,
     onClickBack: () -> Unit,
+    onEntityClick: ((Entity) -> Unit)? = null,
+    onEditClick: ((Entity) -> Unit)? = null,
     modifier: Modifier = Modifier,
-    viewModel: EntityViewModel = viewModel(
-        factory = LocalAppContainer.current.entityViewModelFactory,
-        extras = CreationExtras {
-            set(ENTITY_ID_KEY, entity.id)
-        },
+    viewModel: MainViewModel = viewModel(
+        factory = LocalAppContainer.current.mainViewModelFactory,
     ),
 ) {
-    val state = viewModel.state.collectAsState().value
-
     val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // Use the stable mapScreenUiState flow instead of creating a new StateFlow per call
+    val mapState by viewModel.mapScreenUiState.collectAsState()
+
+    val currentEntity = mapState.entities.find { it.id == entity.id } ?: entity
+    val allEntities = mapState.entities
+    val entityConnections = mapState.connections.filter {
+        it.entityA == currentEntity.id || it.entityB == currentEntity.id
+    }
+
+    data class RelationRow(
+        val otherEntity: Entity,
+        val viaEntity: Entity?,
+        val details: String?,
+    )
+
+    val relations: List<RelationRow> = entityConnections.mapNotNull { conn ->
+        val otherId = if (conn.entityA == currentEntity.id) conn.entityB else conn.entityA
+        val other = allEntities.find { it.id == otherId } ?: return@mapNotNull null
+        val via = allEntities.find { it.id == conn.connectingEntity }
+        RelationRow(other, via, conn.details)
+    }
+
+    // Group by the connecting ("via") entity — each via entity is a section header,
+    // with all entities connected through it listed underneath.
+    val grouped = remember(relations, allEntities) {
+        relations.groupBy { it.viaEntity }
+            .toList()
+            .sortedBy { (via, _) -> via?.type ?: "Other" }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 scrollBehavior = topAppBarScrollBehavior,
-                title = {
-                    Text(text = stringResource(R.string.title_details, "Entity"))
-                },
+                title = { Text(text = stringResource(R.string.title_details, currentEntity.name)) },
                 navigationIcon = {
                     IconButton(onClick = onClickBack) {
                         Icon(
@@ -55,16 +91,122 @@ fun DetailsDialog(
                         )
                     }
                 },
+                actions = {
+                    if (onEditClick != null) {
+                        IconButton(onClick = { onEditClick(currentEntity) }) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.action_edit)
+                            )
+                        }
+                    }
+                },
             )
         },
     ) { paddingValues ->
-        Box(
-            contentAlignment = Alignment.Center,
+        Column(
             modifier = modifier
                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
-                .padding(paddingValues),
+                .padding(paddingValues)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Details " + ((state as? EntityViewModel.State.Content)?.entity?.name ?: "null"))
+            Text(
+                text = currentEntity.name,
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            Text(
+                text = stringResource(R.string.details_type, currentEntity.type),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = currentEntity.details ?: stringResource(R.string.details_no_details),
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (currentEntity.details == null) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurface,
+            )
+
+            HorizontalDivider()
+
+            Text(
+                text = stringResource(R.string.section_connections),
+                style = MaterialTheme.typography.titleMedium,
+            )
+
+            if (grouped.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.no_connections),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                grouped.forEach { (viaEntity, rows) ->
+                    // Via entity header: name + type
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                    ) {
+                        Text(
+                            text = viaEntity?.name ?: stringResource(R.string.no_connections),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = viaEntity?.type ?: "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    rows.sortedBy { it.otherEntity.name }.forEach { row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onEntityClick?.invoke(row.otherEntity) }
+                                .padding(vertical = 4.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(
+                                text = "→",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = row.otherEntity.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = row.otherEntity.type,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                viaEntity?.let {
+                                    Text(
+                                        text = stringResource(R.string.via, it.name),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                row.details?.let {
+                                    Text(
+                                        text = it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
         }
     }
 }

@@ -1,6 +1,5 @@
 package com.github.frendb.ui.components
 
-import android.annotation.SuppressLint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,7 +24,6 @@ import com.github.frendb.di.Factory
 import com.github.frendb.model.Entity
 import com.github.frendb.model.User
 import com.github.frendb.ui.theme.FrenDBTheme
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlin.uuid.Uuid
 
@@ -63,8 +61,6 @@ class MainActivity : ComponentActivity() {
             factory = factory
         )
 
-        createTestData(factory, user, true)
-
         setContent {
             CompositionLocalProvider(
                 LocalAppContainer provides container,
@@ -78,15 +74,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-        }
-    }
-
-    @SuppressLint("RestrictedApi")
-    private fun createTestData(factory: Factory, user: User, deleteAll: Boolean = false) {
-        val database = factory.createRoomDatabase()
-
-        database.getCoroutineScope().launch {
-
         }
     }
 }
@@ -159,8 +146,14 @@ fun NavApp() {
                 DetailsDialog(
                     entity = it.entity,
                     onClickBack = {
-                        backStack.removeIf { it is DetailsScreenKey }
-                    }
+                        backStack.removeIf { key -> key is DetailsScreenKey }
+                    },
+                    onEntityClick = { relatedEntity ->
+                        backStack.add(DetailsScreenKey(relatedEntity))
+                    },
+                    onEditClick = { entityToEdit ->
+                        backStack.add(EditDialogKey(entityToEdit))
+                    },
                 )
             }
             entry<AddDialogKey> {

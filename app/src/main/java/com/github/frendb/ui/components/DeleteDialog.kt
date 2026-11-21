@@ -3,7 +3,9 @@ package com.github.frendb.ui.components
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,7 +21,11 @@ fun DeleteDialog(
 ) {
     AlertDialog(
         icon = {
-            Icon(Icons.Default.Delete, contentDescription = "Delete")
+            Icon(
+                imageVector = Icons.Default.Delete,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
         },
         title = {
             Text(text = stringResource(R.string.title_delete_dialog))
@@ -27,26 +33,21 @@ fun DeleteDialog(
         text = {
             Text(text = stringResource(R.string.delete_dialog, entity.name))
         },
-        onDismissRequest = {
-            onDismissRequest()
-        },
+        onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(
-                onClick = {
-                    onConfirmation(entity)
-                }
+                onClick = { onConfirmation(entity) },
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
             ) {
-                Text("Confirm")
+                Text(stringResource(R.string.action_delete))
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = {
-                    onDismissRequest()
-                }
-            ) {
-                Text("Dismiss")
+            TextButton(onClick = onDismissRequest) {
+                Text(stringResource(R.string.action_cancel))
             }
-        }
+        },
     )
 }

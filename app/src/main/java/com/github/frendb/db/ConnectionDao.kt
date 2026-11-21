@@ -5,7 +5,6 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import com.github.frendb.model.Connection
-import com.github.frendb.model.Entity
 import kotlinx.coroutines.flow.Flow
 import kotlin.uuid.Uuid
 
@@ -20,12 +19,14 @@ interface ConnectionDao {
     @Query("select * from connection where :id in (entity_a, entity_b)")
     suspend fun getAllForEntity(id: Uuid): List<Connection>
 
+    @Query("select * from connection where :id in (entity_a, entity_b)")
+    fun getAllForEntityAsFlow(id: Uuid): Flow<List<Connection>>
+
     @Query("select * from connection where connecting_entity = :id")
     suspend fun getAllForConnectingEntity(id: Uuid): List<Connection>
 
     @Query("select * from connection")
     fun getAllAsFlow(): Flow<List<Connection>>
-
 
     @Query("select count(*) from connection")
     suspend fun count(): Int

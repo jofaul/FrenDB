@@ -3,9 +3,10 @@ package com.github.frendb.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.frendb.DataRepository
+import com.github.frendb.RelationDraft
 import com.github.frendb.model.Connection
 import com.github.frendb.model.Entity
-import com.github.frendb.ui.components.MapScreen
+import com.github.frendb.model.EntityType
 import com.github.frendb.ui.data.EntityListUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,20 +16,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.uuid.Uuid
 
 class MainViewModel(
     private val repository: DataRepository,
 ) : ViewModel() {
+
     private val _uiState = MutableStateFlow(EntityListUiState())
     val uiState: StateFlow<EntityListUiState> = _uiState.asStateFlow()
-
-    init {
-        // ?
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-    }
 
     private var recentlyDeletedEntity: Entity? = null
 
@@ -49,20 +44,48 @@ class MainViewModel(
         }
     }
 
-
     fun deleteEntity(entity: Entity) {
         viewModelScope.launch {
             repository.deleteEntity(entity)
         }
     }
 
-    val mapScreenUiState: StateFlow<MapScreenUiState> =
-        repository.getEntities().combine(repository.getConnections()) {
-            entities, connections ->
-            MapScreenUiState(
-                entities = entities,
-                connections = connections,
+    fun addEntityWithRelations(
+        name: String,
+        type: String,
+        details: String?,
+        relations: List<RelationDraft>,
+    ) {
+        viewModelScope.launch {
+            repository.addEntityWithRelations(name, type, details, relations)
+        }
+    }
+
+    fun updateEntityWithRelations(
+        entity: Entity,
+        name: String,
+        type: String,
+        details: String?,
+        relationsToAdd: List<RelationDraft>,
+        connectionsToRemove: List<Connection>,
+    ) {
+        viewModelScope.launch {
+            repository.updateEntityWithRelations(
+                entity, name, type, details, relationsToAdd, connectionsToRemove
             )
+        }
+    }
+
+    fun resetTestData(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.resetTestData()
+            onDone()
+        }
+    }
+
+    val mapScreenUiState: StateFlow<MapScreenUiState> =
+        repository.getEntities().combine(repository.getConnections()) { entities, connections ->
+            MapScreenUiState(entities = entities, connections = connections)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(TIMEOUT_MILLIS),
@@ -70,19 +93,32 @@ class MainViewModel(
         )
 
     val listScreenUiState: StateFlow<ListScreenUiState> = repository.getEntities().map { entities ->
-        ListScreenUiState(
-            entities = entities,
-        )
+        ListScreenUiState(entities = entities)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(TIMEOUT_MILLIS),
         initialValue = ListScreenUiState(),
     )
+
+    val entityTypes: StateFlow<List<EntityType>> = repository.getEntityTypes().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(TIMEOUT_MILLIS),
+        initialValue = emptyList(),
+    )
+
+    val currentUserId: StateFlow<Uuid?> = repository.currentUserId
+
+    val personEntities: StateFlow<List<Entity>> = repository.getPersonEntities().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(TIMEOUT_MILLIS),
+        initialValue = emptyList(),
+    )
+
+    fun setCurrentUser(id: Uuid?) {
+        repository.setCurrentUserId(id)
+    }
 }
 
-/**
- * Ui State for the home screen
- */
 data class ListScreenUiState(
     val entities: List<Entity> = listOf(),
 )

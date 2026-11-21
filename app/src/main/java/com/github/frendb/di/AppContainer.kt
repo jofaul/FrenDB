@@ -4,8 +4,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.github.frendb.DataRepository
 import com.github.frendb.model.User
-import com.github.frendb.viewmodel.EntityViewModel
-import com.github.frendb.viewmodel.EntityViewModel.Companion.ENTITY_ID_KEY
 import com.github.frendb.viewmodel.MainViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,22 +19,13 @@ class AppContainer(
             api = factory.createApi(),
             database = factory.createRoomDatabase(),
             scope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
+            prefs = factory.prefs,
         )
     }
 
     val mainViewModelFactory = viewModelFactory {
         initializer {
             MainViewModel(repository = dataRepository)
-        }
-    }
-
-    val entityViewModelFactory = viewModelFactory {
-        initializer {
-            // this: CreationExtras
-            EntityViewModel(
-                entityId = this[ENTITY_ID_KEY] ?: error("Expected friendId!"),
-                repository = dataRepository,
-            )
         }
     }
 }

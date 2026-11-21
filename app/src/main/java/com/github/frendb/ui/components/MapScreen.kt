@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -24,9 +25,11 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
@@ -36,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -55,6 +59,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -76,6 +81,7 @@ import com.github.frendb.model.Entity
 import com.github.frendb.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.random.Random
 import kotlin.uuid.Uuid
 import androidx.core.graphics.withSave
@@ -85,13 +91,6 @@ import kotlin.collections.mapNotNull
 enum class GraphViewMode {
     WhoKnowsWho, Full
 }
-data class CurrentTheme(
-    val primary: Color,
-    val onPrimary: Color,
-    val secondary: Color,
-    val onSecondary: Color,
-    val surface: Color,
-)
 
 @Composable
 fun MapScreen(
@@ -146,7 +145,9 @@ fun MapScreen(
 
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val focusPos = nodePositions[userId]
+    val currentUserId by viewModel.currentUserId.collectAsState()
+    val effectiveUserId = currentUserId ?: userId
+    val focusPos = effectiveUserId?.let { nodePositions[it] }
     val screenCenter = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
 
     val offset = remember {
@@ -155,22 +156,36 @@ fun MapScreen(
 
     val scope = rememberCoroutineScope()
 
-    var hasCentered by remember { mutableStateOf(false) } // Prevent re-centering on recomposition
+    // Initial camera: focus on the current user, or fit the whole map,
+    // or fit the densest cluster if the map is too large.
+    LaunchedEffect(mode, canvasSize, effectiveUserId, nodes.size) {
+        if (canvasSize == IntSize.Zero || nodes.isEmpty()) return@LaunchedEffect
 
-    LaunchedEffect(key1 = hasCentered, key2 = focusPos, key3 = canvasSize) {
-        if (!hasCentered && focusPos != null && canvasSize != IntSize.Zero) {
-            // Don't multiply by scale here
-            val target = Offset(
-                x = canvasSize.width / 2f - focusPos.x * scale,
-                y = canvasSize.height / 2f - focusPos.y * scale
-            )
-            scope.launch {
+        scope.launch {
+            if (focusPos != null) {
+                // 1. Focus on the user entity
+                scale = 1f
                 offset.animateTo(
-                    target,
+                    Offset(
+                        x = canvasSize.width / 2f - focusPos.x,
+                        y = canvasSize.height / 2f - focusPos.y,
+                    ),
                     animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing)
                 )
+            } else {
+                // 2. No user: fit all nodes, or the densest cluster if too large
+                val (fitScale, fitOffset) = fitToNodes(nodePositions, canvasSize)
+                if (fitScale >= MIN_FIT_SCALE || nodes.size <= MAX_FIT_NODES) {
+                    scale = fitScale
+                    offset.animateTo(fitOffset, animationSpec = tween(500, easing = FastOutSlowInEasing))
+                } else {
+                    val clusterIds = findDensestCluster(nodes, edges)
+                    val clusterPositions = nodePositions.filterKeys { it in clusterIds }
+                    val (clusterScale, clusterOffset) = fitToNodes(clusterPositions, canvasSize)
+                    scale = clusterScale
+                    offset.animateTo(clusterOffset, animationSpec = tween(500, easing = FastOutSlowInEasing))
+                }
             }
-            hasCentered = true
         }
     }
 
@@ -185,7 +200,7 @@ fun MapScreen(
         isAntiAlias = true
         textAlign = Paint.Align.CENTER
         textSize = 32f
-        color = labelColor.toArgb()
+        color = contextLabelColor.toArgb()
     }
 
     var menuVisible by remember { mutableStateOf(false) }
@@ -251,15 +266,6 @@ fun MapScreen(
             TopAppBar(scrollBehavior = topAppBarScrollBehavior, title = {
                 Text(text = stringResource(R.string.title_map))
             }, actions = {
-                IconButton(onClick = {
-                    mode = if (mode == GraphViewMode.WhoKnowsWho) GraphViewMode.Full
-                    else GraphViewMode.WhoKnowsWho
-                }) {
-                    Icon(
-                        // TOOD get better icon
-                        imageVector = Icons.Default.Info, contentDescription = "Toggle View"
-                    )
-                }
                 IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = Icons.Filled.Settings, contentDescription = "Settings"
@@ -279,13 +285,16 @@ fun MapScreen(
             }, actions = {
                 IconButton(onClick = {}, enabled = false) {
                     Icon(
-                        // TODO add real map icon here
-                        imageVector = Icons.Filled.Home, contentDescription = "Home"
+                        imageVector = Icons.Filled.Map,
+                        contentDescription = "Map",
+                        modifier = Modifier.size(28.dp),
                     )
                 }
                 IconButton(onClick = onListClick) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.List, contentDescription = "List"
+                        imageVector = Icons.AutoMirrored.Filled.List,
+                        contentDescription = "List",
+                        modifier = Modifier.size(28.dp),
                     )
                 }
             })
@@ -298,6 +307,33 @@ fun MapScreen(
                 .onSizeChanged { canvasSize = it } // ✅ Captures layout size
             .then(pointerModifier)
                 .then(gestureModifier)) {
+
+            // Floating mode switch at the top-center of the map
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
+                    .shadow(4.dp, RoundedCornerShape(24.dp)),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 3.dp,
+            ) {
+                Switch(
+                    checked = mode == GraphViewMode.Full,
+                    onCheckedChange = { checked ->
+                        mode = if (checked) GraphViewMode.Full else GraphViewMode.WhoKnowsWho
+                    },
+                    thumbContent = {
+                        Icon(
+                            imageVector = if (mode == GraphViewMode.Full) Icons.Default.AccountTree
+                            else Icons.Default.People,
+                            contentDescription = stringResource(R.string.toggle_view),
+                            modifier = Modifier.size(14.dp),
+                        )
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
 
             Canvas(modifier = Modifier.fillMaxSize()) {
                 withTransform({
@@ -368,7 +404,8 @@ fun MapScreen(
                                         srcOffset = IntOffset.Zero,
                                         srcSize = IntSize(it.width, it.height),
                                         dstOffset = IntOffset(iconLeft.toInt(), iconTop.toInt()),
-                                        dstSize = IntSize(iconSize.toInt(), iconSize.toInt())
+                                        dstSize = IntSize(iconSize.toInt(), iconSize.toInt()),
+                                        colorFilter = ColorFilter.tint(textPaint.color.let { c -> Color(c) })
                                     )
                                 }
                             }
@@ -399,7 +436,11 @@ fun MapScreen(
                         modifier = Modifier
                             .offset { IntOffset(labelOffsetX, labelOffsetY) }
                             .alpha(alphaAnim)
-                            .shadow(8.dp, shape = RoundedCornerShape(12.dp)),
+                            .shadow(8.dp, shape = RoundedCornerShape(12.dp))
+                            .clickable {
+                                val entity = uiState.entities.find { it.id == node.id }
+                                if (entity != null) onEntityClick(entity)
+                            },
                         tonalElevation = 6.dp,
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -433,16 +474,24 @@ fun MapScreen(
                     x = with(LocalDensity.current) { menuPosition.x.toDp() },
                     y = with(LocalDensity.current) { menuPosition.y.toDp() })
             ) {
-                DropdownMenuItem(text = { Text("Edit") }, onClick = {
-                    // handle edit
-                    menuNode?.let { }
-                    menuVisible = false
-                })
-                DropdownMenuItem(text = { Text("Delete") }, onClick = {
-                    // Handle delete
-                    menuNode?.let { }
-                    menuVisible = false
-                })
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_edit)) },
+                    onClick = {
+                        menuNode?.let { node ->
+                            uiState.entities.find { it.id == node.id }?.let { onEditClick(it) }
+                        }
+                        menuVisible = false
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_delete)) },
+                    onClick = {
+                        menuNode?.let { node ->
+                            uiState.entities.find { it.id == node.id }?.let { onDeleteClick(it) }
+                        }
+                        menuVisible = false
+                    }
+                )
             }
 
         }
@@ -498,17 +547,17 @@ fun calculateForceDirectedLayout(
         }
 
         // Spring (attraction) force for each edge (Hooke's Law)
-        for (edge in edges) {
-            val fromPos = positions[edge.from]!!
-            val toPos = positions[edge.to]!!
+        for ((from, to) in edges) {
+            val fromPos = positions[from]!!
+            val toPos = positions[to]!!
             val delta = toPos - fromPos
             val distance = max(delta.getDistance(), 0.01f)
             val forceMagnitude = springStrength * (distance - springLength)
             val direction = delta / distance
             val force = direction * forceMagnitude
 
-            forces[edge.from] = forces[edge.from]!! + force
-            forces[edge.to] = forces[edge.to]!! - force
+            forces[from] = forces[from]!! + force
+            forces[to] = forces[to]!! - force
         }
 
         // Update velocities and positions
@@ -578,4 +627,47 @@ private fun getLabel(entity: Entity): String {
     // TODO actual handling of length etc
     // shorten to Max M. e.g.?
     return entity.name
+}
+
+// --- Camera fitting helpers ---
+
+/** Minimum scale at which fitting the whole map is still readable. */
+private const val MIN_FIT_SCALE = 0.15f
+
+/** Maximum node count for which we always try to fit the whole map. */
+private const val MAX_FIT_NODES = 40
+
+/** Computes scale + offset to fit all given positions into the canvas. */
+private fun fitToNodes(
+    positions: Map<Uuid, Offset>,
+    canvasSize: IntSize,
+): Pair<Float, Offset> {
+    if (positions.isEmpty() || canvasSize == IntSize.Zero) return 1f to Offset.Zero
+    val minX = positions.values.minOf { it.x }
+    val maxX = positions.values.maxOf { it.x }
+    val minY = positions.values.minOf { it.y }
+    val maxY = positions.values.maxOf { it.y }
+    val bboxW = max(maxX - minX, 1f)
+    val bboxH = max(maxY - minY, 1f)
+    val scale = min(canvasSize.width / bboxW, canvasSize.height / bboxH) * 0.85f
+    val centerX = (minX + maxX) / 2f
+    val centerY = (minY + maxY) / 2f
+    val offset = Offset(
+        x = canvasSize.width / 2f - centerX * scale,
+        y = canvasSize.height / 2f - centerY * scale,
+    )
+    return Pair(scale, offset)
+}
+
+/** Finds the densest friend group: the node with the highest degree plus its neighbors. */
+private fun findDensestCluster(nodes: List<Node>, edges: List<Edge>): Set<Uuid> {
+    if (nodes.isEmpty()) return emptySet()
+    val degree = edges.flatMap { listOf(it.from, it.to) }.groupingBy { it }.eachCount()
+    val centerNode = degree.maxByOrNull { it.value }?.key
+        ?: return nodes.first().let { setOf(it.id) }
+    val cluster = edges
+        .filter { it.from == centerNode || it.to == centerNode }
+        .flatMap { listOf(it.from, it.to) }
+        .toSet()
+    return cluster.ifEmpty { setOf(centerNode) }
 }
