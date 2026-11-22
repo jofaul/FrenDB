@@ -67,7 +67,7 @@ fun toEdges(
 fun getLabel(entity: Entity): String = entity.name
 
 /** On-screen node radius (px) at which labels start being drawn; below it only shapes render. */
-const val LABEL_MIN_SCREEN_RADIUS = 26f
+const val LABEL_MIN_SCREEN_RADIUS = 10f
 
 /** Minimum on-screen node radius (px) so nodes stay visible when zoomed far out. */
 const val MIN_NODE_SCREEN_RADIUS = 13f

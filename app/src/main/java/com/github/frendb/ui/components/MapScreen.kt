@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -134,7 +135,10 @@ fun MapScreen(
             calculateForceDirectedLayout(
                 nodes,
                 edges,
-                springLength = 300f * spacingFactor,
+                // Generous base spacing keeps clusters airy; repulsion scales with
+                // the square of it so the look stays consistent as graphs grow.
+                springLength = 500f * spacingFactor,
+                repulsion = 500000f * spacingFactor * spacingFactor,
                 initialPositions = warmStart,
             )
         }
@@ -533,48 +537,75 @@ fun MapScreen(
 
                 // Labels in screen space: a pill chip centered below the node,
                 // so it never covers the node and reads the same at any zoom.
+                // Chips collide: high-degree nodes place their labels first and
+                // any chip that would overlap one already placed is dropped, so
+                // dense areas stay readable and hubs always win the space.
                 if (labelAlpha > 0.01f) {
                     val padH = 8.dp.toPx()
                     val padV = 4.dp.toPx()
                     val gap = 6.dp.toPx()
+                    val overlapMargin = 2.dp.toPx()
                     val screenRadius = drawRadius * zoom
-                    nodes.forEach { node ->
-                        val pos = nodePositions[node.id] ?: return@forEach
+
+                    data class LabelCandidate(
+                        val node: Node,
+                        val topLeft: Offset,
+                        val chipW: Float,
+                        val chipH: Float,
+                        val layout: TextLayoutResult,
+                    )
+
+                    val candidates = nodes.mapNotNull { node ->
+                        val pos = nodePositions[node.id] ?: return@mapNotNull null
+                        val layout = labelLayouts[node.id] ?: return@mapNotNull null
                         val sx = pos.x * zoom + translate.x
                         val sy = pos.y * zoom + translate.y
                         if (sx < -200f || sx > size.width + 200f ||
                             sy < -200f || sy > size.height + 200f
-                        ) return@forEach
-
-                        val layout = labelLayouts[node.id] ?: return@forEach
+                        ) return@mapNotNull null
                         val chipW = layout.size.width + 2 * padH
                         val chipH = layout.size.height + 2 * padV
-                        val topLeft = Offset(sx - chipW / 2f, sy + screenRadius + gap)
-                        val pill = CornerRadius(chipH / 2f, chipH / 2f)
+                        LabelCandidate(
+                            node = node,
+                            topLeft = Offset(sx - chipW / 2f, sy + screenRadius + gap),
+                            chipW = chipW,
+                            chipH = chipH,
+                            layout = layout,
+                        )
+                    }.sortedByDescending { degreeById[it.node.id] ?: 0 }
+
+                    val placed = ArrayList<Rect>(candidates.size)
+                    candidates.forEach { candidate ->
+                        val chipRect = Rect(candidate.topLeft, Size(candidate.chipW, candidate.chipH))
+                        if (placed.any { it.overlaps(chipRect.inflate(overlapMargin)) }) return@forEach
+                        placed.add(chipRect)
+
+                        val topLeft = candidate.topLeft
+                        val pill = CornerRadius(candidate.chipH / 2f, candidate.chipH / 2f)
                         drawRoundRect(
                             color = Color.Black.copy(alpha = 0.18f),
                             topLeft = topLeft + Offset(0f, 2.dp.toPx()),
-                            size = Size(chipW, chipH),
+                            size = Size(candidate.chipW, candidate.chipH),
                             cornerRadius = pill,
                             alpha = labelAlpha,
                         )
                         drawRoundRect(
                             color = labelChipColor,
                             topLeft = topLeft,
-                            size = Size(chipW, chipH),
+                            size = Size(candidate.chipW, candidate.chipH),
                             cornerRadius = pill,
                             alpha = labelAlpha,
                         )
                         drawRoundRect(
                             color = labelOutlineColor,
                             topLeft = topLeft,
-                            size = Size(chipW, chipH),
+                            size = Size(candidate.chipW, candidate.chipH),
                             cornerRadius = pill,
                             style = Stroke(1f),
                             alpha = labelAlpha,
                         )
                         drawText(
-                            textLayoutResult = layout,
+                            textLayoutResult = candidate.layout,
                             topLeft = topLeft + Offset(padH, padV),
                             alpha = labelAlpha,
                         )
