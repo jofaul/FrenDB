@@ -35,7 +35,7 @@ fun AddDialog(
     val entityTypes by viewModel.entityTypes.collectAsState()
     val allEntities by viewModel.listScreenUiState.collectAsState()
     var showDiscardDialog by remember { mutableStateOf(false) }
-    val dirtyState = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val dirtyState = remember { mutableStateOf(false) }
 
     fun handleBack() {
         if (dirtyState.value) {
@@ -54,7 +54,7 @@ fun AddDialog(
                     IconButton(onClick = { handleBack() }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.action_back),
                         )
                     }
                 },
@@ -69,7 +69,7 @@ fun AddDialog(
             selfEntityId = null,
             allEntities = allEntities.entities,
             entityTypes = entityTypes,
-            onSave = { name, type, details, relations, _ ->
+            onSave = { name, type, details, relations, _, _ ->
                 viewModel.addEntityWithRelations(name, type, details, relations)
                 onClickBack()
             },

@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -33,25 +34,53 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.frendb.LocalAppContainer
 import com.github.frendb.R
-import com.github.frendb.model.Entity
 import com.github.frendb.viewmodel.MainViewModel
+import kotlin.uuid.Uuid
 
 @Composable
 fun DetailsDialog(
-    entity: Entity,
+    entityId: Uuid,
     onClickBack: () -> Unit,
-    onEntityClick: ((Entity) -> Unit)? = null,
-    onEditClick: ((Entity) -> Unit)? = null,
+    onEntityClick: ((com.github.frendb.model.Entity) -> Unit)? = null,
+    onEditClick: ((com.github.frendb.model.Entity) -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: MainViewModel = viewModel(
         factory = LocalAppContainer.current.mainViewModelFactory,
     ),
 ) {
     val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    // Use the stable mapScreenUiState flow instead of creating a new StateFlow per call
     val mapState by viewModel.mapScreenUiState.collectAsState()
 
-    val currentEntity = mapState.entities.find { it.id == entity.id } ?: entity
+    // Always shows the current DB state, not a navigation snapshot.
+    val currentEntity = mapState.entities.find { it.id == entityId }
+
+    // The entity may have been deleted elsewhere; close instead of showing a ghost.
+    LaunchedEffect(mapState.entities, entityId) {
+        if (mapState.entities.isNotEmpty() && currentEntity == null) onClickBack()
+    }
+
+    if (currentEntity == null) {
+        // Nothing to display while popping (or before data loads).
+        if (mapState.entities.isEmpty()) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text(stringResource(R.string.app_name)) },
+                        navigationIcon = {
+                            IconButton(onClick = onClickBack) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.action_back),
+                                )
+                            }
+                        },
+                    )
+                },
+            ) { }
+        }
+        return
+    }
+
     val allEntities = mapState.entities
     val entityConnections = mapState.connections.filter {
         it.entityA == currentEntity.id || it.entityB == currentEntity.id
@@ -64,28 +93,32 @@ fun DetailsDialog(
     }
 
     data class RelationRow(
-        val otherEntity: Entity,
-        val viaEntity: Entity?,
+        val otherEntity: com.github.frendb.model.Entity,
+        val viaEntity: com.github.frendb.model.Entity?,
         val details: String?,
+        val startDate: java.time.LocalDate?,
+        val endDate: java.time.LocalDate?,
     )
 
     data class ThroughRow(
-        val firstEntity: Entity,
-        val secondEntity: Entity,
+        val firstEntity: com.github.frendb.model.Entity,
+        val secondEntity: com.github.frendb.model.Entity,
         val details: String?,
+        val startDate: java.time.LocalDate?,
+        val endDate: java.time.LocalDate?,
     )
 
     val relations: List<RelationRow> = entityConnections.mapNotNull { conn ->
         val otherId = if (conn.entityA == currentEntity.id) conn.entityB else conn.entityA
         val other = allEntities.find { it.id == otherId } ?: return@mapNotNull null
         val via = allEntities.find { it.id == conn.connectingEntity }
-        RelationRow(other, via, conn.details)
+        RelationRow(other, via, conn.details, conn.startDate, conn.endDate)
     }
 
     val throughRelations: List<ThroughRow> = throughConnections.mapNotNull { conn ->
         val first = allEntities.find { it.id == conn.entityA } ?: return@mapNotNull null
         val second = allEntities.find { it.id == conn.entityB } ?: return@mapNotNull null
-        ThroughRow(first, second, conn.details)
+        ThroughRow(first, second, conn.details, conn.startDate, conn.endDate)
     }
 
     // Group by the connecting ("via") entity — each via entity is a section header,
@@ -105,7 +138,7 @@ fun DetailsDialog(
                     IconButton(onClick = onClickBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.action_back),
                         )
                     }
                 },
@@ -114,7 +147,7 @@ fun DetailsDialog(
                         IconButton(onClick = { onEditClick(currentEntity) }) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
-                                contentDescription = stringResource(R.string.action_edit)
+                                contentDescription = stringResource(R.string.action_edit),
                             )
                         }
                     }
@@ -174,7 +207,7 @@ fun DetailsDialog(
                             .padding(top = 12.dp, bottom = 4.dp),
                     ) {
                         Text(
-                            text = viaEntity?.name ?: stringResource(R.string.no_connections),
+                            text = viaEntity?.name ?: stringResource(R.string.via_unknown),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.secondary,
                         )
@@ -220,6 +253,13 @@ fun DetailsDialog(
                                     )
                                 }
                                 row.details?.let {
+                                    Text(
+                                        text = it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                ConnectionDatesText(startDate = row.startDate, endDate = row.endDate)?.let {
                                     Text(
                                         text = it,
                                         style = MaterialTheme.typography.bodySmall,
@@ -274,6 +314,13 @@ fun DetailsDialog(
                                 )
                             }
                             row.details?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            ConnectionDatesText(startDate = row.startDate, endDate = row.endDate)?.let {
                                 Text(
                                     text = it,
                                     style = MaterialTheme.typography.bodySmall,

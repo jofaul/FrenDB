@@ -2,16 +2,14 @@ package com.github.frendb.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.frendb.ConnectionUpdate
 import com.github.frendb.DataRepository
 import com.github.frendb.RelationDraft
 import com.github.frendb.model.Connection
 import com.github.frendb.model.Entity
 import com.github.frendb.model.EntityType
-import com.github.frendb.ui.data.EntityListUiState
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -22,31 +20,30 @@ class MainViewModel(
     private val repository: DataRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(EntityListUiState())
-    val uiState: StateFlow<EntityListUiState> = _uiState.asStateFlow()
+    init {
+        viewModelScope.launch {
+            repository.ensureSeeded()
+        }
+    }
 
-    private var recentlyDeletedEntity: Entity? = null
+    private var recentlyDeleted: Pair<Entity, List<Connection>>? = null
 
+    /** Deletes the entity and remembers its removed connections for [undoDelete]. */
     fun deleteEntityWithUndo(entity: Entity, onDeleted: () -> Unit) {
         viewModelScope.launch {
-            repository.deleteEntity(entity)
-            recentlyDeletedEntity = entity
+            val removedConnections = repository.deleteEntityWithRelations(entity)
+            recentlyDeleted = entity to removedConnections
             onDeleted()
         }
     }
 
+    /** Restores the most recently deleted entity together with its connections. */
     fun undoDelete() {
         viewModelScope.launch {
-            recentlyDeletedEntity?.let {
-                repository.insertEntity(it)
-                recentlyDeletedEntity = null
+            recentlyDeleted?.let { (entity, connections) ->
+                repository.restoreEntityWithRelations(entity, connections)
             }
-        }
-    }
-
-    fun deleteEntity(entity: Entity) {
-        viewModelScope.launch {
-            repository.deleteEntity(entity)
+            recentlyDeleted = null
         }
     }
 
@@ -67,11 +64,12 @@ class MainViewModel(
         type: String,
         details: String?,
         relationsToAdd: List<RelationDraft>,
+        connectionsToUpdate: List<ConnectionUpdate>,
         connectionsToRemove: List<Connection>,
     ) {
         viewModelScope.launch {
             repository.updateEntityWithRelations(
-                entity, name, type, details, relationsToAdd, connectionsToRemove
+                entity, name, type, details, relationsToAdd, connectionsToUpdate, connectionsToRemove
             )
         }
     }

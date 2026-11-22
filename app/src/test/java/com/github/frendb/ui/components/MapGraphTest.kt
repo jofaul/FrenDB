@@ -268,4 +268,99 @@ class MapGraphTest {
         // A and B are connected by a spring, so should be closer than A and C (only repulsion)
         assertTrue("Connected nodes should be closer: AB=$distAB, AC=$distAC", distAB < distAC)
     }
+
+    @Test
+    fun `calculateForceDirectedLayout is deterministic with warm start`() {
+        val nodes = listOf(
+            Node(Uuid.random(), "A"),
+            Node(Uuid.random(), "B"),
+            Node(Uuid.random(), "C"),
+        )
+        val edges = listOf(Edge(nodes[0].id, nodes[1].id))
+        val warmStart = mapOf(
+            nodes[0].id to Offset(120f, 340f),
+            nodes[1].id to Offset(500f, 260f),
+        )
+
+        val p1 = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 42L, initialPositions = warmStart)
+        val p2 = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 42L, initialPositions = warmStart)
+
+        assertEquals(p1, p2)
+    }
+
+    // --- hitTestNode ---
+
+    @Test
+    fun `hitTestNode picks the nearest node within tolerance`() {
+        val a = Uuid.random()
+        val b = Uuid.random()
+        val nodes = listOf(Node(a, "A"), Node(b, "B"))
+        val positions = mapOf(a to Offset(100f, 100f), b to Offset(300f, 100f))
+
+        // Tap closer to B; list order must not matter.
+        val hit = hitTestNode(nodes, positions, Offset(280f, 100f), tolerance = 40f)
+
+        assertEquals("B", hit?.label)
+    }
+
+    @Test
+    fun `hitTestNode returns null beyond tolerance`() {
+        val a = Uuid.random()
+        val nodes = listOf(Node(a, "A"))
+        val positions = mapOf(a to Offset(100f, 100f))
+
+        assertEquals(null, hitTestNode(nodes, positions, Offset(300f, 100f), tolerance = 50f))
+    }
+
+    @Test
+    fun `hitTestNode accepts a larger tolerance for small zoom scales`() {
+        val a = Uuid.random()
+        val nodes = listOf(Node(a, "A"))
+        val positions = mapOf(a to Offset(100f, 100f))
+
+        val hit = hitTestNode(nodes, positions, Offset(160f, 100f), tolerance = 80f)
+
+        assertEquals("A", hit?.label)
+    }
+
+    @Test
+    fun `hitTestNode prefers the topmost node on an exact tie`() {
+        val a = Uuid.random()
+        val b = Uuid.random()
+        val nodes = listOf(Node(a, "A"), Node(b, "B"))
+        val positions = mapOf(a to Offset(100f, 100f), b to Offset(100f, 100f))
+
+        val hit = hitTestNode(nodes, positions, Offset(100f, 100f), tolerance = 50f)
+
+        assertEquals("B", hit?.label)
+    }
+
+    @Test
+    fun `hitTestNode skips nodes without a position`() {
+        val a = Uuid.random()
+        val nodes = listOf(Node(a, "A"))
+
+        assertEquals(null, hitTestNode(nodes, emptyMap(), Offset(0f, 0f), tolerance = 50f))
+    }
+
+    // --- centerCameraOn ---
+
+    @Test
+    fun `centerCameraOn centers the bounding box midpoint in the canvas`() {
+        val positions = mapOf(
+            Uuid.random() to Offset(0f, 0f),
+            Uuid.random() to Offset(200f, 200f),
+        )
+
+        val offset = centerCameraOn(positions, scale = 2f, canvasSize = IntSize(1000, 800))
+
+        // bbox center (100,100); canvas center (500,400) -> offset = (500-100*2, 400-100*2)
+        assertEquals(300f, offset.x, 0.01f)
+        assertEquals(200f, offset.y, 0.01f)
+    }
+
+    @Test
+    fun `centerCameraOn empty positions returns zero`() {
+        assertEquals(Offset.Zero, centerCameraOn(emptyMap(), 1f, IntSize(1000, 800)))
+    }
 }

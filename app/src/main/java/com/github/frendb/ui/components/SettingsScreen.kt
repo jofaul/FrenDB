@@ -173,7 +173,7 @@ fun SettingsScreen(
                             }
                         }
                     ) {
-                        Text(text = stringResource(R.string.action_save))
+                        Text(text = stringResource(R.string.action_reset))
                     }
                 },
                 dismissButton = {

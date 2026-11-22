@@ -24,6 +24,13 @@
     <string name="action_edit">Edit</string>
     <string name="action_discard">Discard</string>
     <string name="action_keep_editing">Keep editing</string>
+    <string name="action_ok">OK</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_back">Back</string>
+    <string name="action_add">Add</string>
+    <string name="action_map">Map</string>
+    <string name="action_list">List</string>
+    <string name="action_reset">Reset</string>
 
     <!-- settings -->
     <string name="reset_test_data">Reset test data</string>
@@ -51,6 +58,14 @@
     <string name="error_select_connection">Please select a connection</string>
     <string name="no_relations">No relations yet</string>
     <string name="via">via %1$s</string>
+    <string name="via_unknown">Other</string>
+    <string name="label_start_date">Start date (optional)</string>
+    <string name="label_end_date">End date (optional)</string>
+    <string name="error_end_before_start">End date must not be before the start date</string>
+    <string name="error_duplicate_relation">You already have this relation</string>
+    <string name="date_known_since">Known since %1$s</string>
+    <string name="date_known_until">Known until %1$s</string>
+    <string name="date_range">%1$s – %2$s</string>
 
     <!-- details screen -->
     <string name="details_type">Type: %1$s</string>

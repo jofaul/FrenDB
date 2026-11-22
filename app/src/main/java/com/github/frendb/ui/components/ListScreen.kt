@@ -78,7 +78,7 @@ fun ListScreen(
             }, actions = {
                 IconButton(onClick = onSettingsClick) {
                     Icon(
-                        imageVector = Icons.Filled.Settings, contentDescription = "Settings"
+                        imageVector = Icons.Filled.Settings, contentDescription = stringResource(R.string.title_settings)
                     )
                 }
             })
@@ -89,21 +89,21 @@ fun ListScreen(
                     onClick = onAddClick,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add, contentDescription = "Add"
+                        imageVector = Icons.Filled.Add, contentDescription = stringResource(R.string.action_add)
                     )
                 }
             }, actions = {
                 IconButton(onClick = onMapClick) {
                     Icon(
                         imageVector = Icons.Filled.Map,
-                        contentDescription = "Map",
+                        contentDescription = stringResource(R.string.action_map),
                         modifier = Modifier.size(28.dp),
                     )
                 }
                 IconButton(onClick = { }, enabled = false) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.List,
-                        contentDescription = "List",
+                        contentDescription = stringResource(R.string.action_list),
                         modifier = Modifier.size(28.dp),
                     )
                 }
@@ -195,14 +195,14 @@ fun EntityItem(
                 onClick = { onEditClick(entity) },
             ) {
                 Icon(
-                    Icons.Filled.Edit, "Edit"
+                    Icons.Filled.Edit, contentDescription = stringResource(R.string.action_edit)
                 )
             }
             IconButton(
                 onClick = { onDeleteClick() },
             ) {
                 Icon(
-                    Icons.Default.Delete, "Delete"
+                    Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete)
                 )
             }
         }

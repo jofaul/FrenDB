@@ -5,9 +5,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.github.frendb.DataRepository
 import com.github.frendb.model.User
 import com.github.frendb.viewmodel.MainViewModel
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 
 class AppContainer(
     private val user: User,
@@ -18,7 +15,6 @@ class AppContainer(
             user = user,
             api = factory.createApi(),
             database = factory.createRoomDatabase(),
-            scope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
             prefs = factory.prefs,
         )
     }

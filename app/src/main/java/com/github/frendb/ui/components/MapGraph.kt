@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.IntSize
 import com.github.frendb.model.Connection
 import com.github.frendb.model.Entity
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.random.Random
 import kotlin.uuid.Uuid
 
@@ -21,6 +22,7 @@ enum class EdgeType {
 }
 
 data class Node(val id: Uuid, val label: String, val type: String = NodeType.Person.toString())
+
 data class Edge(
     val from: Uuid,
     val to: Uuid,
@@ -64,6 +66,31 @@ fun toEdges(
 
 fun getLabel(entity: Entity): String = entity.name
 
+/** On-screen node radius (px) at which labels start being drawn; below it only shapes render. */
+const val LABEL_MIN_SCREEN_RADIUS = 26f
+
+/** Minimum on-screen node radius (px) so nodes stay visible when zoomed far out. */
+const val MIN_NODE_SCREEN_RADIUS = 13f
+
+/** World-space spacing of the background grid. */
+const val GRID_SPACING = 140f
+
+/** Grid alpha at full strength, and the zoom range over which it fades in. */
+const val GRID_MAX_ALPHA = 0.05f
+const val GRID_FADE_START = 0.25f
+const val GRID_FADE_END = 0.7f
+
+/**
+ * Force-directed layout.
+ *
+ * Repulsion pushes every pair of nodes apart, springs pull connected nodes
+ * toward [springLength], and a cooling schedule damps the movement as
+ * iterations advance so the layout settles instead of oscillating.
+ *
+ * All randomness is derived from [seed] and nodes are processed in id order, so the
+ * result is deterministic and invariant to input order. [initialPositions] warm-starts
+ * unchanged nodes from a previous layout to avoid big jumps on data edits.
+ */
 fun calculateForceDirectedLayout(
     nodes: List<Node>,
     edges: List<Edge>,
@@ -74,21 +101,38 @@ fun calculateForceDirectedLayout(
     springLength: Float = 300f,
     springStrength: Float = 0.01f,
     seed: Long = 42L,
+    initialPositions: Map<Uuid, Offset>? = null,
 ): Map<Uuid, Offset> {
+    if (nodes.isEmpty()) return emptyMap()
+
     val orderedNodes = nodes.sortedBy { it.id }
     val orderedEdges = edges.sortedWith(compareBy({ it.from }, { it.to }))
 
     val rand = Random(seed)
+    val count = orderedNodes.size
 
-    val positions =
-        orderedNodes.associate { it.id to Offset(rand.nextFloat() * width, rand.nextFloat() * height) }
-            .toMutableMap()
+    val centerX = width / 2f
+    val centerY = height / 2f
+    val ringRadius = min(width, height) * 0.35f
+
+    val positions = mutableMapOf<Uuid, Offset>()
+    orderedNodes.forEachIndexed { index, node ->
+        val initial = initialPositions?.get(node.id)
+        if (initial != null) {
+            positions[node.id] = initial
+        } else {
+            val angle = (2.0 * Math.PI * index / count) + rand.nextDouble() * 0.5
+            positions[node.id] = Offset(
+                x = centerX + (ringRadius * Math.cos(angle)).toFloat(),
+                y = centerY + (ringRadius * Math.sin(angle)).toFloat(),
+            )
+        }
+    }
 
     val velocities = orderedNodes.associate { it.id to Offset.Zero }.toMutableMap()
 
-    repeat(iterations) {
-        val forces = mutableMapOf<Uuid, Offset>()
-        orderedNodes.forEach { node -> forces[node.id] = Offset.Zero }
+    repeat(iterations) { iteration ->
+        val forces = orderedNodes.associate { it.id to Offset.Zero }.toMutableMap()
 
         for (i in orderedNodes.indices) {
             for (j in i + 1 until orderedNodes.size) {
@@ -120,16 +164,45 @@ fun calculateForceDirectedLayout(
             forces[edge.to] = forces[edge.to]!! - force
         }
 
+        // Cooling: movement shrinks smoothly toward the end so positions settle.
+        val temperature = 1f - 0.9f * iteration / iterations
         orderedNodes.forEach { node ->
             val id = node.id
             val force = forces[id]!!
             val velocity = (velocities[id]!! + force) * 0.85f
             velocities[id] = velocity
-            positions[id] = positions[id]!! + velocity
+            positions[id] = positions[id]!! + velocity * temperature
         }
     }
 
     return positions
+}
+
+/**
+ * Returns the node closest to [worldPoint] within [tolerance] (in world units).
+ * Ties resolve to the node later in [nodes], matching the top-most draw order.
+ */
+fun hitTestNode(
+    nodes: List<Node>,
+    positions: Map<Uuid, Offset>,
+    worldPoint: Offset,
+    tolerance: Float,
+): Node? {
+    var best: Node? = null
+    var bestDistanceSq = tolerance * tolerance
+    var bestIndex = -1
+    nodes.forEachIndexed { index, node ->
+        val p = positions[node.id] ?: return@forEachIndexed
+        val dx = p.x - worldPoint.x
+        val dy = p.y - worldPoint.y
+        val distanceSq = dx * dx + dy * dy
+        if (distanceSq < bestDistanceSq || (distanceSq == bestDistanceSq && index > bestIndex)) {
+            best = node
+            bestDistanceSq = distanceSq
+            bestIndex = index
+        }
+    }
+    return best
 }
 
 // --- Camera fitting helpers ---
@@ -176,4 +249,15 @@ fun findDensestCluster(nodes: List<Node>, edges: List<Edge>): Set<Uuid> {
         .flatMap { listOf(it.from, it.to) }
         .toSet()
     return cluster.ifEmpty { setOf(centerNode) }
+}
+
+/** Offset that centers the bounding box of [positions] in the canvas at [scale]. */
+fun centerCameraOn(positions: Map<Uuid, Offset>, scale: Float, canvasSize: IntSize): Offset {
+    if (positions.isEmpty() || scale <= 0f) return Offset.Zero
+    val centerX = (positions.values.minOf { it.x } + positions.values.maxOf { it.x }) / 2f
+    val centerY = (positions.values.minOf { it.y } + positions.values.maxOf { it.y }) / 2f
+    return Offset(
+        x = canvasSize.width / 2f - centerX * scale,
+        y = canvasSize.height / 2f - centerY * scale,
+    )
 }

@@ -1,28 +1,32 @@
 package com.github.frendb.ui.components
 
-import android.graphics.Paint
-import android.text.TextPaint
-import android.text.TextUtils
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -47,37 +51,48 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.VectorPainter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.frendb.LocalAppContainer
 import com.github.frendb.R
 import com.github.frendb.model.Entity
 import com.github.frendb.viewmodel.MainViewModel
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.random.Random
+import kotlin.math.sqrt
 import kotlin.uuid.Uuid
-import androidx.core.graphics.withSave
-import com.github.frendb.model.Connection
-import kotlin.collections.mapNotNull
 
 @Composable
 fun MapScreen(
@@ -97,145 +112,197 @@ fun MapScreen(
     var mode by rememberSaveable { mutableStateOf(GraphViewMode.WhoKnowsWho) }
 
     val nodes by remember(mode, uiState.entities, uiState.connections) {
-        mutableStateOf(
-            toNodes(
-                uiState.entities, mode
-            )
-        )
+        mutableStateOf(toNodes(uiState.entities, mode))
     }
     val edges by remember(mode, uiState.entities, uiState.connections) {
-        mutableStateOf(
-            toEdges(
-                uiState.entities, uiState.connections, mode
-            )
-        )
-    }
-
-    val typeToIconMapping: Map<String, ImageBitmap> = mapOf(
-        NodeType.Person.toString() to ImageBitmap.imageResource(R.drawable.img_person),
-        NodeType.School.toString() to ImageBitmap.imageResource(R.drawable.img_school),
-        NodeType.Work.toString() to ImageBitmap.imageResource(R.drawable.img_work),
-        NodeType.Party.toString() to ImageBitmap.imageResource(R.drawable.img_party)
-    )
-
-    var scale by remember { mutableFloatStateOf(1f) }
-
-    val nodeRadius = 80f
-    val nodePositions = remember(nodes, edges) { calculateForceDirectedLayout(nodes, edges) }
-    val nodeColor = MaterialTheme.colorScheme.primary
-    val contextNodeColor = MaterialTheme.colorScheme.secondary
-    val edgeColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
-    val labelColor = MaterialTheme.colorScheme.onPrimary
-    val contextLabelColor = MaterialTheme.colorScheme.onSecondary
-
-    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
-
-    val currentUserId by viewModel.currentUserId.collectAsState()
-    val effectiveUserId = currentUserId ?: userId
-    val focusPos = effectiveUserId?.let { nodePositions[it] }
-
-    val offset = remember {
-        Animatable(Offset.Zero, Offset.VectorConverter)
+        mutableStateOf(toEdges(uiState.entities, uiState.connections, mode))
     }
 
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
 
-    // Initial camera: focus on the current user, or fit the whole map,
-    // or fit the densest cluster if the map is too large.
-    LaunchedEffect(mode, canvasSize, effectiveUserId, nodes.size) {
-        if (canvasSize == IntSize.Zero || nodes.isEmpty()) return@LaunchedEffect
+    // The world grows slowly with graph size so large maps keep readable
+    // proportions; the fit-zoom maps whatever world size back to the screen.
+    val spacingFactor = sqrt(nodes.size.coerceAtLeast(1).toFloat() / 20f).coerceAtLeast(1f)
 
-        scope.launch {
-            if (focusPos != null) {
-                // 1. Focus on the user entity
-                scale = 1f
-                offset.animateTo(
-                    Offset(
-                        x = canvasSize.width / 2f - focusPos.x,
-                        y = canvasSize.height / 2f - focusPos.y,
-                    ),
-                    animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing)
-                )
-            } else {
-                // 2. No user: fit all nodes, or the densest cluster if too large
-                val (fitScale, fitOffset) = fitToNodes(nodePositions, canvasSize, nodeRadius)
-                if (fitScale >= MIN_FIT_SCALE || nodes.size <= MAX_FIT_NODES) {
-                    scale = fitScale
-                    offset.animateTo(fitOffset, animationSpec = tween(500, easing = FastOutSlowInEasing))
-                } else {
-                    val clusterIds = findDensestCluster(nodes, edges)
-                    val clusterPositions = nodePositions.filterKeys { it in clusterIds }
-                    val (clusterScale, clusterOffset) = fitToNodes(clusterPositions, canvasSize, nodeRadius)
-                    scale = clusterScale
-                    offset.animateTo(clusterOffset, animationSpec = tween(500, easing = FastOutSlowInEasing))
-                }
-            }
+    // Layout runs off the main thread and warm-starts from the previous result,
+    // so edits don't teleport the whole map.
+    var nodePositions by remember { mutableStateOf<Map<Uuid, Offset>>(emptyMap()) }
+    LaunchedEffect(nodes, edges) {
+        val warmStart = nodePositions
+        nodePositions = withContext(Dispatchers.Default) {
+            calculateForceDirectedLayout(
+                nodes,
+                edges,
+                springLength = 300f * spacingFactor,
+                initialPositions = warmStart,
+            )
         }
     }
 
-    val labelPaint = TextPaint().apply {
-        isAntiAlias = true
-        textAlign = Paint.Align.CENTER
-        textSize = 32f
-        color = labelColor.toArgb()
+    val nodeRadius = 80f * spacingFactor
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+
+    // --- Camera ---
+    val minScale = 0.05f
+    val maxScale = 8f
+    var scale by remember { mutableFloatStateOf(1f) }
+    val offset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+
+    val currentUserId by viewModel.currentUserId.collectAsState()
+    val effectiveUserId = currentUserId ?: userId
+
+    // --- Colors ---
+    val nodeColor = MaterialTheme.colorScheme.primary
+    val contextNodeColor = MaterialTheme.colorScheme.secondary
+    val edgeColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val iconTintPerson = MaterialTheme.colorScheme.onPrimary
+    val iconTintContext = MaterialTheme.colorScheme.onSecondary
+    val labelColor = MaterialTheme.colorScheme.onSurface
+    val labelChipColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val labelOutlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+    val gridColor = MaterialTheme.colorScheme.onBackground
+
+    // --- Icons ---
+    val personIcon = rememberVectorPainter(Icons.Filled.Person)
+    val schoolIcon = rememberVectorPainter(Icons.Filled.School)
+    val workIcon = rememberVectorPainter(Icons.Filled.Work)
+    val partyIcon = rememberVectorPainter(Icons.Filled.Celebration)
+    val placeIcon = rememberVectorPainter(Icons.Filled.Place)
+    val fallbackIcon = rememberVectorPainter(Icons.Filled.Category)
+    val iconsByType: Map<String, VectorPainter> = mapOf(
+        NodeType.Person.toString() to personIcon,
+        NodeType.School.toString() to schoolIcon,
+        NodeType.Work.toString() to workIcon,
+        NodeType.Party.toString() to partyIcon,
+        NodeType.Place.toString() to placeIcon,
+    )
+
+    // --- Labels (measured once per content/theme change) ---
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = remember(labelColor) {
+        TextStyle(color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+    val labelMaxWidthPx = with(density) { 96.dp.toPx() }.toInt()
+    val labelLayouts: Map<Uuid, TextLayoutResult> = remember(nodes, labelStyle, labelMaxWidthPx) {
+        nodes.associate { node ->
+            node.id to textMeasurer.measure(
+                node.label,
+                labelStyle,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+                maxLines = 1,
+                constraints = Constraints(maxWidth = labelMaxWidthPx),
+            )
+        }
     }
 
-    val contextLabelPaint = TextPaint().apply {
-        isAntiAlias = true
-        textAlign = Paint.Align.CENTER
-        textSize = 32f
-        color = contextLabelColor.toArgb()
-    }
-
+    // --- Long-press context menu state ---
     var menuVisible by remember { mutableStateOf(false) }
     var menuPosition by remember { mutableStateOf(Offset.Zero) }
     var menuNode by remember { mutableStateOf<Node?>(null) }
 
-    // Gesture detection
-    val pointerModifier = Modifier.pointerInput(Unit) {
-        detectTransformGestures { centroid, pan, zoom, _ ->
-            val oldScale = scale
-            val oldOffset = offset.value
-            val newScale = oldScale * zoom
-
-           val newOffset = (oldOffset - centroid) * (newScale / oldScale) + centroid + pan
-
-            scale = newScale
-
-            scope.launch {
-                offset.stop() // Cancel ongoing animation
-                offset.snapTo(newOffset)
+    // --- Label visibility (hysteresis + fade so the threshold cannot strobe) ---
+    var labelsOn by remember { mutableStateOf(true) }
+    val labelAlpha by animateFloatAsState(
+        targetValue = if (labelsOn) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "labelAlpha",
+    )
+    // Labels appear once a node reaches a readable on-screen size, so the
+    // cutoff follows node size (and graph size) rather than a raw zoom value.
+    val labelZoomThreshold = LABEL_MIN_SCREEN_RADIUS / nodeRadius
+    LaunchedEffect(labelZoomThreshold) {
+        snapshotFlow { scale }
+            .collect { s ->
+                val on = if (labelsOn) s >= labelZoomThreshold * 0.85f else s >= labelZoomThreshold * 1.15f
+                if (on != labelsOn) labelsOn = on
             }
+    }
+
+    // --- Gestures ---
+    // transformable handles pan/zoom and only consumes after touch slop,
+    // so it does not swallow taps or long-presses.
+    val transformableState = rememberTransformableState {
+            centroid: Offset, zoomChange: Float, panChange: Offset, rotationChange: Float ->
+        val oldScale = scale
+        val newScale = (oldScale * zoomChange).coerceIn(minScale, maxScale)
+        val zoomRatio = newScale / oldScale
+        val newOffset = centroid - (centroid - offset.value) * zoomRatio + panChange
+        scale = newScale
+        // UNDISPATCHED: apply the offset on the same stack as the scale write,
+        // so the camera never renders one frame with new scale + old offset.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            offset.stop()
+            offset.snapTo(newOffset)
         }
     }
 
-    val gestureModifier = Modifier.pointerInput(Unit) {
-        detectTapGestures(onTap = { tapOffset ->
-            val transformedTap = (tapOffset - offset.value) / scale
+    // Hit-testing: nearest node within a tolerance that keeps small nodes
+    // tappable when zoomed out. Re-keyed on nodes/layout so it never goes stale.
+    val minTapPx = with(density) { 24.dp.toPx() }
 
-            val clickedNode = nodes.find { node ->
-                val pos = nodePositions[node.id] ?: return@find false
-                (pos - transformedTap).getDistance() <= nodeRadius
-            }
-
-            if (clickedNode != null) {
-                uiState.entities.find { it.id == clickedNode.id }?.let(onEntityClick)
-            }
-        }, onLongPress = { tapOffset ->
-            val transformedTap = (tapOffset - offset.value) / scale
-            val clickedNode = nodes.find { node ->
-                val pos = nodePositions[node.id] ?: return@find false
-                (pos - transformedTap).getDistance() <= nodeRadius
-            }
-
-            clickedNode?.let {
-                menuNode = it
-                menuPosition = tapOffset
-                menuVisible = true
-            }
-        })
+    fun nodeAt(screenPos: Offset): Node? {
+        if (nodePositions.isEmpty() || scale <= 0f) return null
+        val world = (screenPos - offset.value) / scale
+        val tolerance = max(nodeRadius, minTapPx / scale)
+        return hitTestNode(nodes, nodePositions, world, tolerance)
     }
 
+    val pointerModifier = Modifier.pointerInput(nodes, nodePositions) {
+        detectTapGestures(
+            onTap = { tapPos ->
+                nodeAt(tapPos)?.let { node ->
+                    uiState.entities.find { it.id == node.id }?.let(onEntityClick)
+                }
+            },
+            onLongPress = { pos ->
+                nodeAt(pos)?.let { node ->
+                    menuNode = node
+                    menuPosition = pos
+                    menuVisible = true
+                }
+            },
+        )
+    }
+
+    // Initial camera: focus on the current user, or fit the whole map,
+    // or fit the densest cluster if the map is too large.
+    LaunchedEffect(mode, canvasSize, effectiveUserId, nodes.size) {
+        if (canvasSize == IntSize.Zero) return@LaunchedEffect
+        // Wait for the asynchronous layout to land.
+        snapshotFlow { nodePositions.isNotEmpty() }.first { it }
+        if (nodes.isEmpty()) return@LaunchedEffect
+
+        val focusPos = effectiveUserId?.let { nodePositions[it] }
+        if (focusPos != null) {
+            scale = 1f
+            offset.animateTo(
+                Offset(
+                    x = canvasSize.width / 2f - focusPos.x,
+                    y = canvasSize.height / 2f - focusPos.y,
+                ),
+                animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+            )
+        } else {
+            val (fullFitScale, _) = fitToNodes(nodePositions, canvasSize, nodeRadius)
+            val subset = if (fullFitScale >= MIN_FIT_SCALE || nodes.size <= MAX_FIT_NODES) {
+                nodePositions
+            } else {
+                val clusterIds = findDensestCluster(nodes, edges)
+                nodePositions.filterKeys { it in clusterIds }
+            }
+            val (fitScale, _) = fitToNodes(subset, canvasSize, nodeRadius)
+            val targetScale = fitScale.coerceIn(minScale, maxScale)
+            val targetOffset = centerCameraOn(subset, targetScale, canvasSize)
+            scale = targetScale
+            offset.animateTo(
+                targetOffset,
+                animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+            )
+        }
+    }
 
     val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     Scaffold(
@@ -273,7 +340,8 @@ fun MapScreen(
                 }
                 IconButton(onClick = onSettingsClick) {
                     Icon(
-                        imageVector = Icons.Filled.Settings, contentDescription = "Settings"
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.title_settings),
                     )
                 }
             })
@@ -284,21 +352,22 @@ fun MapScreen(
                     onClick = onAddClick,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add, contentDescription = "Add"
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.action_add),
                     )
                 }
             }, actions = {
                 IconButton(onClick = {}, enabled = false) {
                     Icon(
                         imageVector = Icons.Filled.Map,
-                        contentDescription = "Map",
+                        contentDescription = stringResource(R.string.action_map),
                         modifier = Modifier.size(28.dp),
                     )
                 }
                 IconButton(onClick = onListClick) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.List,
-                        contentDescription = "List",
+                        contentDescription = stringResource(R.string.action_list),
                         modifier = Modifier.size(28.dp),
                     )
                 }
@@ -309,87 +378,196 @@ fun MapScreen(
             modifier = modifier
                 .padding(paddingValues)
                 .background(MaterialTheme.colorScheme.background)
-                .onSizeChanged { canvasSize = it } // ✅ Captures layout size
-            .then(pointerModifier)
-                .then(gestureModifier)) {
-
+                .onSizeChanged { canvasSize = it }
+                .transformable(transformableState)
+                .then(pointerModifier)
+        ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
+                if (nodePositions.isEmpty() || scale <= 0f) return@Canvas
+
+                val zoom = scale
+                val translate = offset.value
+
+                // Nodes keep a minimum on-screen size so the map stays
+                // readable when zoomed far out; all drawing uses drawRadius.
+                val drawRadius = max(nodeRadius, MIN_NODE_SCREEN_RADIUS / zoom)
+
+                // World-space viewport used for culling.
+                val worldLeft = -translate.x / zoom
+                val worldTop = -translate.y / zoom
+                val viewportWidth = size.width / zoom
+                val viewportHeight = size.height / zoom
+                val cullMargin = drawRadius * 2f
+
+                fun inViewport(p: Offset): Boolean =
+                    p.x > worldLeft - cullMargin &&
+                        p.x < worldLeft + viewportWidth + cullMargin &&
+                        p.y > worldTop - cullMargin &&
+                        p.y < worldTop + viewportHeight + cullMargin
+
                 withTransform({
-                    val offsetValue = offset.value
-                    translate(offsetValue.x, offsetValue.y)
-                    scale(scale, scale)
+                    translate(translate.x, translate.y)
+                    // Pivot must be the origin: labels, hit-testing and the pinch
+                    // camera all assume screen = world * zoom + translate. The
+                    // default pivot (canvas center) adds a (1 - zoom) * center
+                    // shift that detaches labels from nodes at zoom != 1.
+                    scale(zoom, zoom, Offset.Zero)
                 }) {
-                    // Draw edges
-                    edges.forEach { edge ->
-                        val from = nodePositions[edge.from] ?: Offset.Zero
-                        val to = nodePositions[edge.to] ?: Offset.Zero
-                        drawLine(
-                            color = edgeColor, start = from, end = to, strokeWidth = 4f
-                        )
-                    }
+                    // Stroke widths are divided by zoom so they keep a constant screen size.
+                    val edgeWidth = max(1.5f, 2.dp.toPx() / zoom)
+                    val borderWidth = max(1f, 1.dp.toPx() / zoom)
 
-                    // Draw nodes
-                    nodes.forEach { node ->
-                        val pos = nodePositions[node.id] ?: Offset.Zero
-                        val radius = nodeRadius
-                        val labelMaxWidth = radius * 2 - 16f // padding
-                        val icon = typeToIconMapping[node.type]
-
-                        drawIntoCanvas { canvas ->
-                            val nativeCanvas = canvas.nativeCanvas
-
-                            val isContext = node.type != NodeType.Person.toString()
-                            val paintColor = if (isContext) contextNodeColor else nodeColor
-                            val shape = if (isContext) "square" else "circle"
-                            val textPaint = if (isContext) contextLabelPaint else labelPaint
-
-                            val frameworkPaint = Paint().apply {
-                                isAntiAlias = true
-                                color = paintColor.toArgb()
-                                setShadowLayer(12f, 0f, 4f, Color.Black.copy(alpha = 0.3f).toArgb())
-                            }
-
-                            // Truncate label based on available width
-                            val truncatedLabel = truncateLabel(node.label, labelMaxWidth, labelPaint)
-
-                            nativeCanvas.withSave {
-                                if (shape == "circle") {
-                                    nativeCanvas.drawCircle(pos.x, pos.y, radius, frameworkPaint)
-                                } else {
-                                    nativeCanvas.drawRect(
-                                        pos.x - radius, pos.y - radius, pos.x + radius, pos.y + radius, frameworkPaint
-                                    )
-                                }
-
-                                // Draw the label text vertically centered in the circle
-                                val yOffset = textPaint.fontMetrics.let { fm ->
-                                    // Center the text vertically using font metrics
-                                    -(fm.ascent + fm.descent) / 2
-                                }
-
-                                nativeCanvas.drawText(
-                                    truncatedLabel, pos.x, pos.y + yOffset, textPaint
-                                )
-
-                                icon?.let {
-                                    val iconSize = 16.dp.toPx()
-                                    val iconLeft = pos.x - iconSize / 2
-                                    val iconTop =
-                                        pos.y - nodeRadius + 8f // position near top inside node
-
-                                    drawImage(
-                                        image = it,
-                                        srcOffset = IntOffset.Zero,
-                                        srcSize = IntSize(it.width, it.height),
-                                        dstOffset = IntOffset(iconLeft.toInt(), iconTop.toInt()),
-                                        dstSize = IntSize(iconSize.toInt(), iconSize.toInt()),
-                                        colorFilter = ColorFilter.tint(textPaint.color.let { c -> Color(c) })
-                                    )
-                                }
-                            }
+                    // Faint world-space grid; fades out when zoomed far out so it
+                    // never degrades into noise.
+                    val gridAlpha = GRID_MAX_ALPHA * ((zoom - GRID_FADE_START) / (GRID_FADE_END - GRID_FADE_START)).coerceIn(0f, 1f)
+                    if (gridAlpha > 0.01f) {
+                        val spacing = GRID_SPACING
+                        val gridStroke = max(1f, 1.dp.toPx() / zoom)
+                        val color = gridColor.copy(alpha = gridAlpha)
+                        var gx = worldLeft - (worldLeft % spacing)
+                        while (gx <= worldLeft + viewportWidth) {
+                            drawLine(color, Offset(gx, worldTop), Offset(gx, worldTop + viewportHeight), gridStroke)
+                            gx += spacing
+                        }
+                        var gy = worldTop - (worldTop % spacing)
+                        while (gy <= worldTop + viewportHeight) {
+                            drawLine(color, Offset(worldLeft, gy), Offset(worldLeft + viewportWidth, gy), gridStroke)
+                            gy += spacing
                         }
                     }
 
+                    // Edges, shortened to the node boundaries so they meet the
+                    // shapes cleanly instead of running underneath them.
+                    edges.forEach { edge ->
+                        val from = nodePositions[edge.from] ?: return@forEach
+                        val to = nodePositions[edge.to] ?: return@forEach
+                        if (!inViewport(from) && !inViewport(to)) return@forEach
+                        val delta = to - from
+                        val dist = max(delta.getDistance(), 0.01f)
+                        val unit = delta / dist
+                        drawLine(
+                            color = edgeColor,
+                            start = from + unit * drawRadius,
+                            end = to - unit * drawRadius,
+                            strokeWidth = edgeWidth,
+                        )
+                    }
+
+                    // Nodes
+                    nodes.forEach { node ->
+                        val pos = nodePositions[node.id] ?: return@forEach
+                        if (!inViewport(pos)) return@forEach
+
+                        val isContext = node.type != NodeType.Person.toString()
+                        val mainColor = if (isContext) contextNodeColor else nodeColor
+                        val icon = iconsByType[node.type] ?: fallbackIcon
+                        val iconTint = if (isContext) iconTintContext else iconTintPerson
+
+                        // Soft drop shadow lifts the node off the background.
+                        drawCircle(
+                            color = Color.Black.copy(alpha = 0.20f),
+                            radius = drawRadius,
+                            center = pos + Offset(0f, drawRadius * 0.10f),
+                        )
+                        drawCircle(
+                            color = Color.Black.copy(alpha = 0.08f),
+                            radius = drawRadius * 1.07f,
+                            center = pos + Offset(0f, drawRadius * 0.18f),
+                        )
+
+                        // Lit-from-above gradient: lighter top-left, slightly
+                        // darker bottom-right, instead of a flat ball highlight.
+                        val fill = Brush.linearGradient(
+                            colors = listOf(
+                                lerp(mainColor, Color.White, 0.30f),
+                                mainColor,
+                                lerp(mainColor, Color.Black, 0.12f),
+                            ),
+                            start = Offset(pos.x - drawRadius, pos.y - drawRadius),
+                            end = Offset(pos.x + drawRadius, pos.y + drawRadius),
+                        )
+
+                        if (isContext) {
+                            val topLeft = Offset(pos.x - drawRadius, pos.y - drawRadius)
+                            val rectSize = Size(drawRadius * 2f, drawRadius * 2f)
+                            val corner = CornerRadius(drawRadius * 0.32f, drawRadius * 0.32f)
+                            drawRoundRect(brush = fill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
+                            drawRoundRect(
+                                color = borderColor,
+                                topLeft = topLeft,
+                                size = rectSize,
+                                cornerRadius = corner,
+                                style = Stroke(borderWidth),
+                            )
+                        } else {
+                            drawCircle(brush = fill, radius = drawRadius, center = pos)
+                            drawCircle(
+                                color = borderColor,
+                                radius = drawRadius,
+                                center = pos,
+                                style = Stroke(borderWidth),
+                            )
+                        }
+
+                        // Icon centered in the node.
+                        withTransform({
+                            translate(pos.x - drawRadius / 2f, pos.y - drawRadius / 2f)
+                        }) {
+                            with(icon) {
+                                draw(size = Size(drawRadius, drawRadius), colorFilter = ColorFilter.tint(iconTint))
+                            }
+                        }
+                    }
+                }
+
+                // Labels in screen space: a pill chip centered below the node,
+                // so it never covers the node and reads the same at any zoom.
+                if (labelAlpha > 0.01f) {
+                    val padH = 8.dp.toPx()
+                    val padV = 4.dp.toPx()
+                    val gap = 6.dp.toPx()
+                    val screenRadius = drawRadius * zoom
+                    nodes.forEach { node ->
+                        val pos = nodePositions[node.id] ?: return@forEach
+                        val sx = pos.x * zoom + translate.x
+                        val sy = pos.y * zoom + translate.y
+                        if (sx < -200f || sx > size.width + 200f ||
+                            sy < -200f || sy > size.height + 200f
+                        ) return@forEach
+
+                        val layout = labelLayouts[node.id] ?: return@forEach
+                        val chipW = layout.size.width + 2 * padH
+                        val chipH = layout.size.height + 2 * padV
+                        val topLeft = Offset(sx - chipW / 2f, sy + screenRadius + gap)
+                        val pill = CornerRadius(chipH / 2f, chipH / 2f)
+                        drawRoundRect(
+                            color = Color.Black.copy(alpha = 0.18f),
+                            topLeft = topLeft + Offset(0f, 2.dp.toPx()),
+                            size = Size(chipW, chipH),
+                            cornerRadius = pill,
+                            alpha = labelAlpha,
+                        )
+                        drawRoundRect(
+                            color = labelChipColor,
+                            topLeft = topLeft,
+                            size = Size(chipW, chipH),
+                            cornerRadius = pill,
+                            alpha = labelAlpha,
+                        )
+                        drawRoundRect(
+                            color = labelOutlineColor,
+                            topLeft = topLeft,
+                            size = Size(chipW, chipH),
+                            cornerRadius = pill,
+                            style = Stroke(1f),
+                            alpha = labelAlpha,
+                        )
+                        drawText(
+                            textLayoutResult = layout,
+                            topLeft = topLeft + Offset(padH, padV),
+                            alpha = labelAlpha,
+                        )
+                    }
                 }
             }
 
@@ -398,7 +576,8 @@ fun MapScreen(
                 onDismissRequest = { menuVisible = false },
                 offset = DpOffset(
                     x = with(LocalDensity.current) { menuPosition.x.toDp() },
-                    y = with(LocalDensity.current) { menuPosition.y.toDp() })
+                    y = with(LocalDensity.current) { menuPosition.y.toDp() },
+                )
             ) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_edit)) },
@@ -419,11 +598,6 @@ fun MapScreen(
                     }
                 )
             }
-
         }
     }
-}
-
-fun truncateLabel(label: String, maxWidthPx: Float, paint: TextPaint?): String {
-    return TextUtils.ellipsize(label, paint, maxWidthPx, TextUtils.TruncateAt.END).toString()
 }

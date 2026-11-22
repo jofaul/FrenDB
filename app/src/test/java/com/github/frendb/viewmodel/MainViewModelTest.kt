@@ -5,6 +5,7 @@ import com.github.frendb.RelationDraft
 import com.github.frendb.model.Connection
 import com.github.frendb.model.Entity
 import com.github.frendb.model.EntityType
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -55,6 +56,11 @@ class MainViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `init triggers initial seeding`() = runTest {
+        coVerify { repository.ensureSeeded() }
     }
 
     @Test
@@ -113,43 +119,47 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `deleteEntity delegates to repository`() = runTest {
+    fun `deleteEntityWithUndo snapshots removed connections and calls onDeleted`() = runTest {
         val entity = Entity(creatorId = Uuid.random(), name = "A", type = "Person")
-        viewModel.deleteEntity(entity)
-        coVerify { repository.deleteEntity(entity) }
-    }
-
-    @Test
-    fun `deleteEntityWithUndo calls onDeleted callback after delete`() = runTest {
-        val entity = Entity(creatorId = Uuid.random(), name = "A", type = "Person")
+        val removedConnection = Connection(
+            creatorId = entity.creatorId, entityA = entity.id,
+            entityB = Uuid.random(), connectingEntity = Uuid.random()
+        )
+        coEvery { repository.deleteEntityWithRelations(entity) } returns listOf(removedConnection)
         var callbackCalled = false
 
         viewModel.deleteEntityWithUndo(entity) { callbackCalled = true }
 
-        coVerify { repository.deleteEntity(entity) }
+        coVerify { repository.deleteEntityWithRelations(entity) }
         assertEquals(true, callbackCalled)
     }
 
     @Test
-    fun `undoDelete reinserts the recently deleted entity`() = runTest {
+    fun `undoDelete restores entity and its connections`() = runTest {
         val entity = Entity(creatorId = Uuid.random(), name = "A", type = "Person")
-        viewModel.deleteEntityWithUndo(entity) {}
+        val removedConnection = Connection(
+            creatorId = entity.creatorId, entityA = entity.id,
+            entityB = Uuid.random(), connectingEntity = Uuid.random()
+        )
+        coEvery { repository.deleteEntityWithRelations(entity) } returns listOf(removedConnection)
 
+        viewModel.deleteEntityWithUndo(entity) {}
         viewModel.undoDelete()
 
-        coVerify { repository.insertEntity(entity) }
+        coVerify { repository.restoreEntityWithRelations(entity, listOf(removedConnection)) }
     }
 
     @Test
     fun `undoDelete without prior delete does nothing`() = runTest {
         viewModel.undoDelete()
-        coVerify(exactly = 0) { repository.insertEntity(any()) }
+
+        coVerify(exactly = 0) { repository.restoreEntityWithRelations(any(), any()) }
     }
 
     @Test
     fun `addEntityWithRelations delegates to repository`() = runTest {
         val relations = listOf(
-            RelationDraft(otherEntityId = Uuid.random(), connectingEntityId = Uuid.random(), details = null)
+            RelationDraft(Uuid.random(), Uuid.random(), null)
         )
         viewModel.addEntityWithRelations("New", "Person", "d", relations)
         coVerify { repository.addEntityWithRelations("New", "Person", "d", relations) }
@@ -162,8 +172,10 @@ class MainViewModelTest {
         val toRemove = listOf(
             Connection(creatorId = entity.creatorId, entityA = entity.id, entityB = Uuid.random(), connectingEntity = Uuid.random())
         )
-        viewModel.updateEntityWithRelations(entity, "B", "School", null, toAdd, toRemove)
-        coVerify { repository.updateEntityWithRelations(entity, "B", "School", null, toAdd, toRemove) }
+        viewModel.updateEntityWithRelations(entity, "B", "School", null, toAdd, emptyList(), toRemove)
+        coVerify {
+            repository.updateEntityWithRelations(entity, "B", "School", null, toAdd, emptyList(), toRemove)
+        }
     }
 
     @Test
