@@ -80,6 +80,13 @@ const val GRID_MAX_ALPHA = 0.05f
 const val GRID_FADE_START = 0.25f
 const val GRID_FADE_END = 0.7f
 
+/** Node opacity floor: nodes with no connections render at this alpha. */
+const val NODE_MIN_ALPHA = 0.2f
+
+/** Connection count (degree) per node id; ids without connections are omitted. */
+fun degreesOf(edges: List<Edge>): Map<Uuid, Int> =
+    edges.flatMap { listOf(it.from, it.to) }.groupingBy { it }.eachCount()
+
 /**
  * Force-directed layout.
  *
@@ -241,7 +248,7 @@ fun fitToNodes(
 /** Finds the densest friend group: the node with the highest degree plus its neighbors. */
 fun findDensestCluster(nodes: List<Node>, edges: List<Edge>): Set<Uuid> {
     if (nodes.isEmpty()) return emptySet()
-    val degree = edges.flatMap { listOf(it.from, it.to) }.groupingBy { it }.eachCount()
+    val degree = degreesOf(edges)
     val centerNode = degree.maxByOrNull { it.value }?.key
         ?: return nodes.first().let { setOf(it.id) }
     val cluster = edges

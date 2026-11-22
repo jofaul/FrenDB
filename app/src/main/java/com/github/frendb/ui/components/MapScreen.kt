@@ -198,6 +198,14 @@ fun MapScreen(
         }
     }
 
+    // --- Node opacity: scales with connection count so hubs stand out ---
+    // A node with no connections sits at NODE_MIN_ALPHA; the most-connected
+    // node in the graph reaches full opacity; everything else interpolates.
+    val degreeById = remember(edges) { degreesOf(edges) }
+    val maxDegree = (degreeById.values.maxOrNull() ?: 0).coerceAtLeast(1)
+    fun nodeAlphaOf(id: Uuid): Float =
+        NODE_MIN_ALPHA + (1f - NODE_MIN_ALPHA) * ((degreeById[id] ?: 0).toFloat() / maxDegree)
+
     // --- Long-press context menu state ---
     var menuVisible by remember { mutableStateOf(false) }
     var menuPosition by remember { mutableStateOf(Offset.Zero) }
@@ -225,7 +233,7 @@ fun MapScreen(
     // transformable handles pan/zoom and only consumes after touch slop,
     // so it does not swallow taps or long-presses.
     val transformableState = rememberTransformableState {
-            centroid: Offset, zoomChange: Float, panChange: Offset, rotationChange: Float ->
+            centroid: Offset, zoomChange: Float, panChange: Offset, _ ->
         val oldScale = scale
         val newScale = (oldScale * zoomChange).coerceIn(minScale, maxScale)
         val zoomRatio = newScale / oldScale
@@ -462,15 +470,16 @@ fun MapScreen(
                         val mainColor = if (isContext) contextNodeColor else nodeColor
                         val icon = iconsByType[node.type] ?: fallbackIcon
                         val iconTint = if (isContext) iconTintContext else iconTintPerson
+                        val nodeAlpha = nodeAlphaOf(node.id)
 
                         // Soft drop shadow lifts the node off the background.
                         drawCircle(
-                            color = Color.Black.copy(alpha = 0.20f),
+                            color = Color.Black.copy(alpha = 0.20f * nodeAlpha),
                             radius = drawRadius,
                             center = pos + Offset(0f, drawRadius * 0.10f),
                         )
                         drawCircle(
-                            color = Color.Black.copy(alpha = 0.08f),
+                            color = Color.Black.copy(alpha = 0.08f * nodeAlpha),
                             radius = drawRadius * 1.07f,
                             center = pos + Offset(0f, drawRadius * 0.18f),
                         )
@@ -491,21 +500,23 @@ fun MapScreen(
                             val topLeft = Offset(pos.x - drawRadius, pos.y - drawRadius)
                             val rectSize = Size(drawRadius * 2f, drawRadius * 2f)
                             val corner = CornerRadius(drawRadius * 0.32f, drawRadius * 0.32f)
-                            drawRoundRect(brush = fill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
+                            drawRoundRect(brush = fill, topLeft = topLeft, size = rectSize, cornerRadius = corner, alpha = nodeAlpha)
                             drawRoundRect(
                                 color = borderColor,
                                 topLeft = topLeft,
                                 size = rectSize,
                                 cornerRadius = corner,
                                 style = Stroke(borderWidth),
+                                alpha = nodeAlpha,
                             )
                         } else {
-                            drawCircle(brush = fill, radius = drawRadius, center = pos)
+                            drawCircle(brush = fill, radius = drawRadius, center = pos, alpha = nodeAlpha)
                             drawCircle(
                                 color = borderColor,
                                 radius = drawRadius,
                                 center = pos,
                                 style = Stroke(borderWidth),
+                                alpha = nodeAlpha,
                             )
                         }
 

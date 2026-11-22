@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.IntSize
 import com.github.frendb.model.Connection
 import com.github.frendb.model.Entity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.uuid.Uuid
@@ -91,6 +92,35 @@ class MapGraphTest {
         val alice = person("Alice")
         val edges = toEdges(listOf(alice), emptyList(), GraphViewMode.Full)
         assertTrue(edges.isEmpty())
+    }
+
+    // --- degreesOf ---
+
+    @Test
+    fun `degreesOf counts both endpoints of every edge`() {
+        val a = Uuid.random()
+        val b = Uuid.random()
+
+        val degrees = degreesOf(listOf(Edge(a, b), Edge(a, b)))
+
+        assertEquals(2, degrees[a])
+        assertEquals(2, degrees[b])
+    }
+
+    @Test
+    fun `degreesOf omits nodes without connections`() {
+        val a = Uuid.random()
+        val lonely = Uuid.random()
+
+        val degrees = degreesOf(listOf(Edge(a, a)))
+
+        assertFalse(degrees.containsKey(lonely))
+        assertEquals(2, degrees[a])
+    }
+
+    @Test
+    fun `degreesOf on empty edges returns empty map`() {
+        assertTrue(degreesOf(emptyList()).isEmpty())
     }
 
     // --- fitToNodes ---
