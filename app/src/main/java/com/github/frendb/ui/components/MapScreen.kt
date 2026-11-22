@@ -148,7 +148,9 @@ fun MapScreen(
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
     // --- Camera ---
-    val minScale = 0.05f
+    // Floor is far below the usual fit scale so even a very spread-out world
+    // can always be zoomed out until it fits the screen.
+    val minScale = 0.01f
     val maxScale = 8f
     var scale by remember { mutableFloatStateOf(1f) }
     val offset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
@@ -157,12 +159,16 @@ fun MapScreen(
     val effectiveUserId = currentUserId ?: userId
 
     // --- Colors ---
+    // Persons use primary; context entities use tertiary, the M3 role meant for
+    // accents that must contrast with primary (badges, highlights) - unlike
+    // secondary, which sits in a tonal palette adjacent to primary and reads
+    // as the same hue family in most schemes.
     val nodeColor = MaterialTheme.colorScheme.primary
-    val contextNodeColor = MaterialTheme.colorScheme.secondary
+    val contextNodeColor = MaterialTheme.colorScheme.tertiary
     val edgeColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val iconTintPerson = MaterialTheme.colorScheme.onPrimary
-    val iconTintContext = MaterialTheme.colorScheme.onSecondary
+    val iconTintContext = MaterialTheme.colorScheme.onTertiary
     val labelColor = MaterialTheme.colorScheme.onSurface
     val labelChipColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val labelOutlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)

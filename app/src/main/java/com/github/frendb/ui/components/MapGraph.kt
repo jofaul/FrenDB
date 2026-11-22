@@ -97,6 +97,11 @@ fun degreesOf(edges: List<Edge>): Map<Uuid, Int> =
  * All randomness is derived from [seed] and nodes are processed in id order, so the
  * result is deterministic and invariant to input order. [initialPositions] warm-starts
  * unchanged nodes from a previous layout to avoid big jumps on data edits.
+ *
+ * The warm start is only used when it is trustworthy: it must cover most nodes and
+ * must not already be blown out (nodes scattered far beyond what the springs could
+ * produce). Otherwise the layout starts cold, because iterating out of a degenerate
+ * state never fully recovers at these force ratios.
  */
 fun calculateForceDirectedLayout(
     nodes: List<Node>,
@@ -112,6 +117,18 @@ fun calculateForceDirectedLayout(
 ): Map<Uuid, Offset> {
     if (nodes.isEmpty()) return emptyMap()
 
+    // Trust gate: a partial or degenerate warm start is worse than a cold one.
+    val warmPositions = if (initialPositions.isNullOrEmpty()) {
+        null
+    } else {
+        val coverage = nodes.count { initialPositions.containsKey(it.id) }.toFloat() / nodes.size
+        val average = initialPositions.values.reduce { acc, o -> acc + o } / initialPositions.size.toFloat()
+        val blownOut = initialPositions.values.any {
+            (it - average).getDistance() > springLength * 30f
+        }
+        if (!blownOut && coverage >= 0.75f) initialPositions else null
+    }
+
     val orderedNodes = nodes.sortedBy { it.id }
     val orderedEdges = edges.sortedWith(compareBy({ it.from }, { it.to }))
 
@@ -124,7 +141,7 @@ fun calculateForceDirectedLayout(
 
     val positions = mutableMapOf<Uuid, Offset>()
     orderedNodes.forEachIndexed { index, node ->
-        val initial = initialPositions?.get(node.id)
+        val initial = warmPositions?.get(node.id)
         if (initial != null) {
             positions[node.id] = initial
         } else {
@@ -172,11 +189,15 @@ fun calculateForceDirectedLayout(
         }
 
         // Cooling: movement shrinks smoothly toward the end so positions settle.
+        // Displacement is also capped per step so a bad state can never fling
+        // nodes across the world faster than the springs can pull them back.
         val temperature = 1f - 0.9f * iteration / iterations
+        val maxStep = springLength * 0.25f
         orderedNodes.forEach { node ->
             val id = node.id
-            val force = forces[id]!!
-            val velocity = (velocities[id]!! + force) * 0.85f
+            var velocity = (velocities[id]!! + forces[id]!!) * 0.85f
+            val speed = velocity.getDistance()
+            if (speed > maxStep) velocity = velocity / speed * maxStep
             velocities[id] = velocity
             positions[id] = positions[id]!! + velocity * temperature
         }
