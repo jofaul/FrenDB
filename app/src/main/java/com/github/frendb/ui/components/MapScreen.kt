@@ -132,13 +132,16 @@ fun MapScreen(
     LaunchedEffect(nodes, edges) {
         val warmStart = nodePositions
         nodePositions = withContext(Dispatchers.Default) {
-            calculateForceDirectedLayout(
+            calculateGroupedLayout(
                 nodes,
                 edges,
                 // Generous base spacing keeps clusters airy; repulsion scales with
                 // the square of it so the look stays consistent as graphs grow.
                 springLength = 500f * spacingFactor,
                 repulsion = 500000f * spacingFactor * spacingFactor,
+                // Full mode is bipartite-ish (A - via - B): radiating context
+                // entities outward keeps those spoke edges from crossing.
+                radialBias = mode == GraphViewMode.Full,
                 initialPositions = warmStart,
             )
         }
