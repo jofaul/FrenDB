@@ -27,6 +27,7 @@ import com.github.frendb.viewmodel.MainViewModel
 fun AddDialog(
     onClickBack: () -> Unit,
     modifier: Modifier = Modifier,
+    backGuards: BackGuardRegistry? = null,
     viewModel: MainViewModel = viewModel(
         factory = LocalAppContainer.current.mainViewModelFactory,
     ),
@@ -44,6 +45,9 @@ fun AddDialog(
             onClickBack()
         }
     }
+
+    // System back / predictive back must ask before throwing edits away, too.
+    UnsavedChangesBackHandler(backGuards, enabled = dirtyState.value) { handleBack() }
 
     Scaffold(
         topBar = {

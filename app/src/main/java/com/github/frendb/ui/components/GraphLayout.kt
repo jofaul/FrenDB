@@ -159,7 +159,9 @@ private fun layoutComponent(
 
     fun refine(start: Array<DoubleArray>, anchors: Array<DoubleArray?>? = null): Array<DoubleArray> {
         stressMajorization(start, dist, iterations = 400, tolerance = unit * 1e-4, anchors = anchors)
-        reduceCrossings(adjacency, start, unit)
+        // Nodes held at their previous spot must not be relocated or swapped
+        // away from it, or a re-layout after an edit makes the map jump.
+        reduceCrossings(adjacency, start, unit, movable = anchors?.let { a -> BooleanArray(n) { a[it] == null } })
         return start
     }
 
@@ -190,7 +192,7 @@ private fun layoutComponent(
 private const val MAX_NODES_FOR_RESTARTS = 40
 
 /** How strongly warm-started nodes stick to their previous positions. */
-private const val ANCHOR_STRENGTH = 0.6
+private const val ANCHOR_STRENGTH = 2.0
 private const val LAYOUT_RESTARTS = 8
 
 private fun stress(positions: Array<DoubleArray>, dist: Array<DoubleArray>): Double {
@@ -436,8 +438,10 @@ private fun reduceCrossings(
     adjacency: Array<List<Pair<Int, Double>>>,
     positions: Array<DoubleArray>,
     unit: Double,
+    movable: BooleanArray? = null,
 ) {
     val n = positions.size
+    fun canMove(i: Int) = movable == null || movable[i]
     val edges = mutableListOf<IntArray>()
     adjacency.forEachIndexed { u, list -> list.forEach { (v, _) -> if (u < v) edges += intArrayOf(u, v) } }
     if (edges.size < 2 || edges.size > MAX_EDGES_FOR_CROSSING_REDUCTION) return
@@ -481,6 +485,7 @@ private fun reduceCrossings(
         var improved = false
         // 1. Relocate: try spots on a circle around the node's neighbors.
         for (a in 0 until n) {
+            if (!canMove(a)) continue
             val (before, lenBefore) = localCost(a, a)
             if (before == 0) continue
             val nbrs = adjacency[a].map { it.first }
@@ -508,7 +513,9 @@ private fun reduceCrossings(
         }
         // 2. Swap: two nodes on the "wrong" side of each other trade places.
         for (a in 0 until n) {
+            if (!canMove(a)) continue
             for (b in a + 1 until n) {
+                if (!canMove(b)) continue
                 // Only nearby nodes: distant swaps stretch edges anyway.
                 val dx = positions[a][0] - positions[b][0]
                 val dy = positions[a][1] - positions[b][1]

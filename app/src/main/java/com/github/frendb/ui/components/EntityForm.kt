@@ -33,6 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -96,8 +98,6 @@ fun EntityFormContent(
     // Relation sub-form state. editingKey tracks what's being edited.
     var showRelationForm by remember { mutableStateOf(false) }
     var editingKey by remember { mutableStateOf(EDIT_NONE) }
-    var relOtherExpanded by remember { mutableStateOf(false) }
-    var relViaExpanded by remember { mutableStateOf(false) }
     var relOtherEntity by remember { mutableStateOf<Entity?>(null) }
     var relViaEntity by remember { mutableStateOf<Entity?>(null) }
     var relDetails by remember { mutableStateOf("") }
@@ -182,7 +182,8 @@ fun EntityFormContent(
         relEndDate = null
     }
 
-    fun saveRelationForm() {
+    /** Validates and stores the open relation sub-form; returns false if it has errors. */
+    fun saveRelationForm(): Boolean {
         val validOther = relOtherEntity != null
         val validVia = relViaEntity != null
         relOtherError = !validOther
@@ -190,13 +191,13 @@ fun EntityFormContent(
         if (!validOther || !validVia) {
             relDuplicateError = false
             relDatesError = false
-            return
+            return false
         }
         val datesValid = relStartDate == null || relEndDate == null || !relEndDate!!.isBefore(relStartDate)
         relDatesError = !datesValid
         if (!datesValid) {
             relDuplicateError = false
-            return
+            return false
         }
 
         val otherId = relOtherEntity!!.id
@@ -224,7 +225,7 @@ fun EntityFormContent(
 
         if (duplicateInExisting || duplicateInNew) {
             relDuplicateError = true
-            return
+            return false
         }
 
         val draft = RelationDraft(
@@ -249,6 +250,7 @@ fun EntityFormContent(
             }
         }
         closeRelationForm()
+        return true
     }
 
     Column(
@@ -427,75 +429,29 @@ fun EntityFormContent(
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Related entity dropdown
-                ExposedDropdownMenuBox(
-                    expanded = relOtherExpanded,
-                    onExpandedChange = { relOtherExpanded = it },
-                ) {
-                    OutlinedTextField(
-                        value = relOtherEntity?.name ?: "",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.label_related_entity)) },
-                        isError = relOtherError,
-                        supportingText = if (relOtherError) { { Text(stringResource(R.string.error_select_entity)) } } else null,
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = relOtherExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                    )
-                    ExposedDropdownMenu(
-                        expanded = relOtherExpanded,
-                        onDismissRequest = { relOtherExpanded = false },
-                    ) {
-                        pickableEntities.forEach { e ->
-                            DropdownMenuItem(
-                                text = { Text("${e.name} (${e.type})") },
-                                onClick = {
-                                    relOtherEntity = e
-                                    relOtherError = false
-                                    relDuplicateError = false
-                                    relOtherExpanded = false
-                                },
-                            )
-                        }
-                    }
-                }
+                EntityPickerField(
+                    label = stringResource(R.string.label_related_entity),
+                    selected = relOtherEntity,
+                    options = pickableEntities.filter { it.id != relViaEntity?.id },
+                    onSelect = {
+                        relOtherEntity = it
+                        relOtherError = false
+                        relDuplicateError = false
+                    },
+                    errorText = if (relOtherError) stringResource(R.string.error_select_entity) else null,
+                )
 
-                // Connecting entity dropdown
-                ExposedDropdownMenuBox(
-                    expanded = relViaExpanded,
-                    onExpandedChange = { relViaExpanded = it },
-                ) {
-                    OutlinedTextField(
-                        value = relViaEntity?.name ?: "",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.label_connecting_entity)) },
-                        isError = relViaError,
-                        supportingText = if (relViaError) { { Text(stringResource(R.string.error_select_connection)) } } else null,
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = relViaExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                    )
-                    ExposedDropdownMenu(
-                        expanded = relViaExpanded,
-                        onDismissRequest = { relViaExpanded = false },
-                    ) {
-                        allEntities.forEach { e ->
-                            DropdownMenuItem(
-                                text = { Text("${e.name} (${e.type})") },
-                                onClick = {
-                                    relViaEntity = e
-                                    relViaError = false
-                                    relDuplicateError = false
-                                    relViaExpanded = false
-                                },
-                            )
-                        }
-                    }
-                }
+                EntityPickerField(
+                    label = stringResource(R.string.label_connecting_entity),
+                    selected = relViaEntity,
+                    options = pickableEntities.filter { it.id != relOtherEntity?.id },
+                    onSelect = {
+                        relViaEntity = it
+                        relViaError = false
+                        relDuplicateError = false
+                    },
+                    errorText = if (relViaError) stringResource(R.string.error_select_connection) else null,
+                )
 
                 // Dates
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -594,6 +550,13 @@ fun EntityFormContent(
         // Save button
         Button(
             onClick = {
+                // A half-filled relation form counts as part of the edit: keep it
+                // (or show its errors) instead of silently dropping it.
+                if (showRelationForm && (relOtherEntity != null || relViaEntity != null)) {
+                    if (!saveRelationForm()) return@Button
+                } else if (showRelationForm) {
+                    closeRelationForm()
+                }
                 val validName = name.isNotBlank()
                 val validType = selectedType != null
                 nameError = !validName
@@ -686,4 +649,94 @@ fun DiscardChangesDialog(
             }
         },
     )
+}
+
+/**
+ * Text field that lets the user type to filter [options] and pick one entity.
+ * Shows the selected entity's name when not editing.
+ */
+@Composable
+private fun EntityPickerField(
+    label: String,
+    selected: Entity?,
+    options: List<Entity>,
+    onSelect: (Entity) -> Unit,
+    errorText: String?,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var query by remember(selected) { mutableStateOf(selected?.name ?: "") }
+    val filtered = remember(options, query, selected) {
+        val q = query.trim()
+        val showAll = q.isEmpty() || q == selected?.name
+        options
+            .filter { showAll || it.name.contains(q, ignoreCase = true) || it.type.contains(q, ignoreCase = true) }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = {
+                query = it
+                expanded = true
+            },
+            singleLine = true,
+            label = { Text(label) },
+            isError = errorText != null,
+            supportingText = errorText?.let { { Text(it) } },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = {
+                expanded = false
+                // Typed text that matches nothing is not a selection.
+                query = selected?.name ?: ""
+            },
+        ) {
+            if (filtered.isEmpty()) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.list_no_results)) },
+                    onClick = {},
+                    enabled = false,
+                )
+            }
+            filtered.forEach { e ->
+                DropdownMenuItem(
+                    text = { Text("${e.name} (${e.type})") },
+                    onClick = {
+                        onSelect(e)
+                        query = e.name
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Lets the screen on top of the back stack intercept back navigation (system
+ * back, predictive back) while it has unsaved changes. NavApp consults it
+ * before popping.
+ */
+fun interface BackGuardRegistry {
+    /** Installs [guard] for the calling screen, or removes it with null. */
+    fun setGuard(guard: (() -> Unit)?)
+}
+
+/** Registers [onBack] as this screen's back guard while [enabled]. */
+@Composable
+fun UnsavedChangesBackHandler(registry: BackGuardRegistry?, enabled: Boolean, onBack: () -> Unit) {
+    val currentOnBack by rememberUpdatedState(onBack)
+    DisposableEffect(registry, enabled) {
+        registry?.setGuard(if (enabled) ({ currentOnBack() }) else null)
+        onDispose { registry?.setGuard(null) }
+    }
 }

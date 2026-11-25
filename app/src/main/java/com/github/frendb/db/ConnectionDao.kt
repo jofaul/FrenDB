@@ -23,6 +23,9 @@ interface ConnectionDao {
     @Query("select * from connection")
     fun getAllAsFlow(): Flow<List<Connection>>
 
+    @Query("select * from connection")
+    suspend fun getAll(): List<Connection>
+
     /** All connections that reference [id] as either endpoint or as the connecting context. */
     @Query("select * from connection where :id in (entity_a, entity_b, connecting_entity)")
     suspend fun getAllReferencingEntity(id: Uuid): List<Connection>

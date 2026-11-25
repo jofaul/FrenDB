@@ -13,7 +13,6 @@ class AppContainer(
     val dataRepository: DataRepository by lazy {
         DataRepository(
             user = user,
-            api = factory.createApi(),
             database = factory.createRoomDatabase(),
             prefs = factory.prefs,
         )
