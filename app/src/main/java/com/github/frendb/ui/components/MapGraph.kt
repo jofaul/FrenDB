@@ -103,6 +103,13 @@ const val PERSON_SPRING_SCALE = 1.25f
 /** Context spokes are also stiffer, so hub bundles stay tight under load. */
 const val CONTEXT_SPRING_STIFFNESS = 3f
 
+/**
+ * Extra repulsion between context hubs, so each hub gets its own angular
+ * sector on the ring and the person bundles attached to different hubs do
+ * not visually interleave.
+ */
+const val HUB_REPULSION_SCALE = 20f
+
 /** Connection count (degree) per node id; ids without connections are omitted. */
 fun degreesOf(edges: List<Edge>): Map<Uuid, Int> =
     edges.flatMap { listOf(it.from, it.to) }.groupingBy { it }.eachCount()
@@ -231,7 +238,15 @@ fun calculateForceDirectedLayout(
                 val posB = positions[nodeB.id]!!
                 val delta = posA - posB
                 val distance = max(delta.getDistance(), 0.01f)
-                val forceMagnitude = repulsion / (distance * distance)
+                // Hub-hub pairs repel harder so their person bundles keep
+                // separate sectors on the ring.
+                val scale =
+                    if (contextIds.contains(nodeA.id) && contextIds.contains(nodeB.id)) {
+                        HUB_REPULSION_SCALE
+                    } else {
+                        1f
+                    }
+                val forceMagnitude = scale * repulsion / (distance * distance)
                 val direction = delta / distance
                 val force = direction * forceMagnitude
 

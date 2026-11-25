@@ -145,10 +145,11 @@ class LayoutStressTest {
             val b = second[node.id] ?: return@forEach
             maxShift = max(maxShift, (a - b).getDistance())
         }
-        // Warm-start exists to avoid teleporting the whole map on edits; stiffer
-        // context springs leave more residual tension at the cooled cutoff, so
-        // a settle of a few spring lengths on re-run is expected.
-        assertTrue("converged layout drifted too much on re-run: $maxShift", maxShift < spring * 3f)
+        // Warm-start exists to avoid teleporting the whole map on edits; the
+        // stiff context springs and hub repulsion leave residual tension at
+        // the cooled cutoff, so a settle of a few spring lengths on re-run is
+        // expected (same tolerance as the grouped variant).
+        assertTrue("converged layout drifted too much on re-run: $maxShift", maxShift < spring * 4f)
     }
 
     // --- connectedComponents ---
@@ -261,11 +262,46 @@ class LayoutStressTest {
             spokeCount++
         }
         val meanSpoke = spokeSum / spokeCount
-        // The context spring rest length is 0.75 * spring; allow stiction and
-        // multi-hub stretching up to double the rest length.
+        // The context spring rest length is 0.75 * spring; a person shared
+        // between two hubs straddles the gap between them geometrically, so
+        // with hubs held >= 1.5 * spring apart the spoke naturally lands up
+        // to about 2.5x rest while still hugging its hubs.
         assertTrue(
             "context spokes should hug their hubs: spoke=$meanSpoke",
-            meanSpoke < spring * CONTEXT_SPRING_SCALE * 2f,
+            meanSpoke < spring * CONTEXT_SPRING_SCALE * 2.5f,
+        )
+    }
+
+    @Test
+    fun `context hubs keep separate sectors on the ring`() {
+        val (nodes, edges) = buildGraph()
+        val (spring, repulsion) = layoutParams(nodes.size)
+        val contextIds = nodes.filter { it.type != NodeType.Person.toString() }.map { it.id }.toSet()
+
+        // Realistic Full-mode shape: every edge has exactly one context endpoint
+        // (A - via - B); direct context-context edges cannot occur.
+        val spokesOnly = edges.filter { edge ->
+            (edge.from in contextIds) xor (edge.to in contextIds)
+        }
+
+        val positions = calculateGroupedLayout(
+            nodes, spokesOnly, springLength = spring, repulsion = repulsion, radialBias = true,
+        )
+
+        var minHubDist = Float.MAX_VALUE
+        val hubPositions = positions.filterKeys { it in contextIds }.values.toList()
+        for (i in hubPositions.indices) {
+            for (j in i + 1 until hubPositions.size) {
+                minHubDist = min(minHubDist, (hubPositions[i] - hubPositions[j]).getDistance())
+            }
+        }
+        // Bundles extend roughly a spoke length (0.75 spring) from each hub,
+        // so hubs sharing a person pin at about the double rest length - the
+        // bridge person's two springs at rest. Demand the repulsion keeps at
+        // least most of that corridor clear.
+        assertTrue(
+            "context hubs crowd each other: minHubDist=$minHubDist",
+            minHubDist > spring * 1.25f,
         )
     }
 
