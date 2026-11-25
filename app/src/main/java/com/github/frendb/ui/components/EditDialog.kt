@@ -1,5 +1,7 @@
 package com.github.frendb.ui.components
 
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -111,7 +113,9 @@ fun EditDialog(
                 dirtyState = dirtyState,
                 modifier = modifier
                     .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
-                    .padding(paddingValues),
+                    .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues)
+                    .imePadding(),
             )
         }
 

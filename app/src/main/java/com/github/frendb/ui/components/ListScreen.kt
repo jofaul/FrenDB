@@ -21,15 +21,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +56,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.frendb.LocalAppContainer
@@ -121,30 +119,12 @@ fun ListScreen(
             })
         },
         bottomBar = {
-            BottomAppBar(floatingActionButton = {
-                FloatingActionButton(
-                    onClick = onAddClick,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add, contentDescription = stringResource(R.string.action_add)
-                    )
-                }
-            }, actions = {
-                IconButton(onClick = onMapClick) {
-                    Icon(
-                        imageVector = Icons.Filled.Map,
-                        contentDescription = stringResource(R.string.action_map),
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                IconButton(onClick = { }, enabled = false) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.List,
-                        contentDescription = stringResource(R.string.action_list),
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-            })
+            AppNavigationBar(selected = MainTab.List, onMapClick = onMapClick, onListClick = {})
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = onAddClick) {
+                Icon(imageVector = Icons.Filled.Add, contentDescription = stringResource(R.string.action_add))
+            }
         },
     ) { paddingValues ->
         Column(
@@ -205,7 +185,7 @@ fun ListScreen(
                 )
                 else -> LazyColumn(
                     state = lazyListState,
-                    contentPadding = PaddingValues(bottom = 16.dp),
+                    contentPadding = PaddingValues(bottom = 88.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
@@ -245,15 +225,15 @@ private fun EmptyListMessage(title: String, hint: String?) {
 
 /** Small colored badge with the type's icon, matching the map's look. */
 @Composable
-fun EntityTypeBadge(type: String, modifier: Modifier = Modifier) {
+fun EntityTypeBadge(type: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val color = if (type == NodeType.Person.toString()) MaterialTheme.colorScheme.primary
     else entityTypeColor(type, isDark)
     val isPerson = type == NodeType.Person.toString()
     Box(
         modifier = modifier
-            .size(40.dp)
-            .clip(if (isPerson) CircleShape else RoundedCornerShape(12.dp))
+            .size(size)
+            .clip(if (isPerson) CircleShape else RoundedCornerShape(size * 0.3f))
             .background(color),
         contentAlignment = Alignment.Center,
     ) {
@@ -261,7 +241,7 @@ fun EntityTypeBadge(type: String, modifier: Modifier = Modifier) {
             imageVector = iconForType(type),
             contentDescription = type,
             tint = contentColorOn(color),
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(size * 0.55f),
         )
     }
 }
