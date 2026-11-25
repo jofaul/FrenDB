@@ -232,90 +232,59 @@ class MapGraphTest {
         assertEquals(setOf(a), cluster)
     }
 
-    // --- calculateForceDirectedLayout ---
+    @Test
+    fun `toEdges merges repeated pairs into one weighted edge`() {
+        val alice = person("Alice")
+        val bob = person("Bob")
+        val school = place("School", "School")
+        val uni = place("Uni", "School")
+        val entities = listOf(alice, bob, school, uni)
+        // Met at school and at university, plus a reversed duplicate via school.
+        val connections = listOf(conn(alice, bob, school), conn(alice, bob, uni), conn(bob, alice, school))
+
+        val people = toEdges(entities, connections, GraphViewMode.WhoKnowsWho)
+        assertEquals(1, people.size)
+        assertEquals(3, people[0].weight)
+
+        val full = toEdges(entities, connections, GraphViewMode.Full)
+        // alice-school, school-bob, alice-uni, uni-bob
+        assertEquals(4, full.size)
+        assertEquals(2, full.single { setOf(it.from, it.to) == setOf(alice.id, school.id) }.weight)
+    }
+
+    // --- highlightFor ---
 
     @Test
-    fun `calculateForceDirectedLayout returns position for every node`() {
-        val nodes = (1..5).map { Node(Uuid.random(), "N$it") }
-        val edges = listOf(Edge(nodes[0].id, nodes[1].id), Edge(nodes[1].id, nodes[2].id))
+    fun `highlightFor a person covers everyone they know and where`() {
+        val alice = person("Alice")
+        val bob = person("Bob")
+        val carol = person("Carol")
+        val school = place("School", "School")
+        val park = place("Park", "Place")
+        val connections = listOf(conn(alice, bob, school), conn(bob, carol, park))
 
-        val positions = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 42L)
+        val full = highlightFor(alice.id, connections, GraphViewMode.Full)
+        assertEquals(setOf(alice.id, bob.id, school.id), full.nodes)
+        assertTrue(full.containsEdge(school.id, alice.id))
+        assertTrue(full.containsEdge(school.id, bob.id))
+        assertFalse(full.containsEdge(bob.id, park.id))
 
-        assertEquals(5, positions.size)
-        nodes.forEach { node ->
-            assertTrue("Position exists for ${node.label}", positions.containsKey(node.id))
-        }
+        val people = highlightFor(alice.id, connections, GraphViewMode.WhoKnowsWho)
+        assertTrue(people.containsEdge(bob.id, alice.id))
+        assertFalse(people.containsEdge(bob.id, carol.id))
     }
 
     @Test
-    fun `calculateForceDirectedLayout is deterministic with seed`() {
-        val nodes = (1..3).map { Node(Uuid.random(), "N$it") }
-        val edges = listOf(Edge(nodes[0].id, nodes[1].id))
+    fun `highlightFor a place covers everyone who met there`() {
+        val alice = person("Alice")
+        val bob = person("Bob")
+        val carol = person("Carol")
+        val school = place("School", "School")
+        val park = place("Park", "Place")
+        val connections = listOf(conn(alice, bob, school), conn(bob, carol, park))
 
-        val p1 = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 99L)
-        val p2 = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 99L)
-
-        assertEquals(p1, p2)
-    }
-
-    @Test
-    fun `calculateForceDirectedLayout is invariant to input order`() {
-        val nodes = listOf(
-            Node(Uuid.random(), "A"),
-            Node(Uuid.random(), "B"),
-            Node(Uuid.random(), "C"),
-            Node(Uuid.random(), "D"),
-        )
-        val edges = listOf(
-            Edge(nodes[0].id, nodes[1].id),
-            Edge(nodes[2].id, nodes[3].id),
-            Edge(nodes[1].id, nodes[3].id),
-        )
-
-        val p1 = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 42L)
-        val p2 = calculateForceDirectedLayout(
-            nodes.shuffled(), edges.shuffled(), iterations = 10, seed = 42L,
-        )
-
-        assertEquals(p1, p2)
-    }
-
-    @Test
-    fun `calculateForceDirectedLayout connected nodes end up closer than unconnected`() {
-        val a = Node(Uuid.random(), "A")
-        val b = Node(Uuid.random(), "B")
-        val c = Node(Uuid.random(), "C")
-        val nodes = listOf(a, b, c)
-        val edges = listOf(Edge(a.id, b.id))
-
-        val positions = calculateForceDirectedLayout(
-            nodes, edges, iterations = 200, seed = 42L,
-            width = 2000f, height = 2000f, springLength = 100f
-        )
-
-        val distAB = (positions[a.id]!! - positions[b.id]!!).getDistance()
-        val distAC = (positions[a.id]!! - positions[c.id]!!).getDistance()
-        // A and B are connected by a spring, so should be closer than A and C (only repulsion)
-        assertTrue("Connected nodes should be closer: AB=$distAB, AC=$distAC", distAB < distAC)
-    }
-
-    @Test
-    fun `calculateForceDirectedLayout is deterministic with warm start`() {
-        val nodes = listOf(
-            Node(Uuid.random(), "A"),
-            Node(Uuid.random(), "B"),
-            Node(Uuid.random(), "C"),
-        )
-        val edges = listOf(Edge(nodes[0].id, nodes[1].id))
-        val warmStart = mapOf(
-            nodes[0].id to Offset(120f, 340f),
-            nodes[1].id to Offset(500f, 260f),
-        )
-
-        val p1 = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 42L, initialPositions = warmStart)
-        val p2 = calculateForceDirectedLayout(nodes, edges, iterations = 10, seed = 42L, initialPositions = warmStart)
-
-        assertEquals(p1, p2)
+        val highlight = highlightFor(park.id, connections, GraphViewMode.Full)
+        assertEquals(setOf(park.id, bob.id, carol.id), highlight.nodes)
     }
 
     // --- hitTestNode ---

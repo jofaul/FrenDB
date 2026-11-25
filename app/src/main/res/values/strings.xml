@@ -77,4 +77,10 @@
     <!-- map -->
     <string name="map_mode_people">People</string>
     <string name="map_mode_full">All</string>
+    <string name="action_details">Details</string>
+    <string name="map_clear_selection">Clear selection</string>
+    <plurals name="map_connection_count">
+        <item quantity="one">%1$d connection</item>
+        <item quantity="other">%1$d connections</item>
+    </plurals>
 </resources>
