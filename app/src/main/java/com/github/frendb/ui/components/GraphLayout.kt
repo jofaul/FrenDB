@@ -229,7 +229,7 @@ private fun allPairsShortestPaths(adjacency: Array<List<Pair<Int, Double>>>): Ar
         val queue = PriorityQueue<Pair<Double, Int>>(compareBy({ it.first }, { it.second }))
         queue.add(0.0 to source)
         while (queue.isNotEmpty()) {
-            val (du, u) = queue.poll()
+            val (du, u) = queue.poll()!!
             if (du > d[u]) continue
             adjacency[u].forEach { (v, w) ->
                 val alt = du + w
