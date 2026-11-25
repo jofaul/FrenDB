@@ -8,6 +8,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
@@ -30,13 +32,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -477,31 +476,22 @@ fun MapScreen(
             })
         },
         bottomBar = {
-            BottomAppBar(floatingActionButton = {
-                FloatingActionButton(
-                    onClick = onAddClick,
-                ) {
+            AppNavigationBar(selected = MainTab.Map, onMapClick = {}, onListClick = onListClick)
+        },
+        floatingActionButton = {
+            // The selection card takes the bottom of the map; the button makes room for it.
+            AnimatedVisibility(
+                visible = selectedId == null,
+                enter = scaleIn() + fadeIn(),
+                exit = scaleOut() + fadeOut(),
+            ) {
+                FloatingActionButton(onClick = onAddClick) {
                     Icon(
                         imageVector = Icons.Filled.Add,
                         contentDescription = stringResource(R.string.action_add),
                     )
                 }
-            }, actions = {
-                IconButton(onClick = {}, enabled = false) {
-                    Icon(
-                        imageVector = Icons.Filled.Map,
-                        contentDescription = stringResource(R.string.action_map),
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                IconButton(onClick = onListClick) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.List,
-                        contentDescription = stringResource(R.string.action_list),
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-            })
+            }
         },
     ) { paddingValues ->
         Box(
@@ -836,13 +826,11 @@ fun MapScreen(
                 val lastShown = remember { arrayOfNulls<Node>(1) }
                 if (selectedNode != null) lastShown[0] = selectedNode
                 lastShown[0]?.let { node ->
-                    val connectionCount = uiState.connections.count {
-                        it.entityA == node.id || it.entityB == node.id || it.connectingEntity == node.id
-                    }
+                    val connectedCount = connectedEntityIds(node.id, uiState.connections).size
                     SelectionCard(
                         node = node,
                         color = fillColorOf(node.type),
-                        connectionCount = connectionCount,
+                        connectedCount = connectedCount,
                         onDetails = { entityOf(node.id)?.let(onEntityClick) },
                         onClose = { selectedId = null },
                     )
@@ -968,7 +956,7 @@ private fun MapLegend(
 private fun SelectionCard(
     node: Node,
     color: Color,
-    connectionCount: Int,
+    connectedCount: Int,
     onDetails: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -1008,7 +996,7 @@ private fun SelectionCard(
                 )
                 Text(
                     text = node.type + " · " +
-                        pluralStringResource(R.plurals.map_connection_count, connectionCount, connectionCount),
+                        pluralStringResource(R.plurals.connected_count, connectedCount, connectedCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

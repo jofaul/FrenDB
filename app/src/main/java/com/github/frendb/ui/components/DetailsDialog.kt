@@ -5,15 +5,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.SyncAlt
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,39 +29,52 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.frendb.LocalAppContainer
 import com.github.frendb.R
+import com.github.frendb.model.Entity
 import com.github.frendb.viewmodel.MainViewModel
+import java.time.LocalDate
 import kotlin.uuid.Uuid
 
 @Composable
 fun DetailsDialog(
     entityId: Uuid,
     onClickBack: () -> Unit,
-    onEntityClick: ((com.github.frendb.model.Entity) -> Unit)? = null,
-    onEditClick: ((com.github.frendb.model.Entity) -> Unit)? = null,
-    onDeleteClick: ((com.github.frendb.model.Entity) -> Unit)? = null,
+    onEntityClick: ((Entity) -> Unit)? = null,
+    onEditClick: ((Entity) -> Unit)? = null,
+    onDeleteClick: ((Entity) -> Unit)? = null,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     viewModel: MainViewModel = viewModel(
         factory = LocalAppContainer.current.mainViewModelFactory,
     ),
 ) {
-    val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val topAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollState = rememberScrollState()
+    val headerScrolledAway by remember {
+        derivedStateOf { scrollState.value > HEADER_NAME_SCROLL_PX }
+    }
     val mapState by viewModel.mapScreenUiState.collectAsState()
 
     // Always shows the current DB state, not a navigation snapshot.
@@ -64,82 +85,20 @@ fun DetailsDialog(
         if (mapState.isLoaded && currentEntity == null) onClickBack()
     }
 
-    if (currentEntity == null) {
-        // Nothing to display while popping (or before data loads).
-        if (!mapState.isLoaded) {
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text(stringResource(R.string.app_name)) },
-                        navigationIcon = {
-                            IconButton(onClick = onClickBack) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = stringResource(R.string.action_back),
-                                )
-                            }
-                        },
-                    )
-                },
-            ) { padding -> Spacer(Modifier.padding(padding)) }
-        }
-        return
-    }
-
     val allEntities = mapState.entities
-    val entityConnections = mapState.connections.filter {
-        it.entityA == currentEntity.id || it.entityB == currentEntity.id
-    }
-
-    // For context entities (schools, parties, places...): the pairs of
-    // entities connected through this entity.
-    val throughConnections = mapState.connections.filter {
-        it.connectingEntity == currentEntity.id
-    }
-
-    data class RelationRow(
-        val otherEntity: com.github.frendb.model.Entity,
-        val viaEntity: com.github.frendb.model.Entity?,
-        val details: String?,
-        val startDate: java.time.LocalDate?,
-        val endDate: java.time.LocalDate?,
-    )
-
-    data class ThroughRow(
-        val firstEntity: com.github.frendb.model.Entity,
-        val secondEntity: com.github.frendb.model.Entity,
-        val details: String?,
-        val startDate: java.time.LocalDate?,
-        val endDate: java.time.LocalDate?,
-    )
-
-    val relations: List<RelationRow> = entityConnections.mapNotNull { conn ->
-        val otherId = if (conn.entityA == currentEntity.id) conn.entityB else conn.entityA
-        val other = allEntities.find { it.id == otherId } ?: return@mapNotNull null
-        val via = allEntities.find { it.id == conn.connectingEntity }
-        RelationRow(other, via, conn.details, conn.startDate, conn.endDate)
-    }
-
-    val throughRelations: List<ThroughRow> = throughConnections.mapNotNull { conn ->
-        val first = allEntities.find { it.id == conn.entityA } ?: return@mapNotNull null
-        val second = allEntities.find { it.id == conn.entityB } ?: return@mapNotNull null
-        ThroughRow(first, second, conn.details, conn.startDate, conn.endDate)
-    }
-
-    // Group by the connecting ("via") entity — each via entity is a section header,
-    // with all entities connected through it listed underneath.
-    val grouped = remember(relations, allEntities) {
-        relations.groupBy { it.viaEntity }
-            .toList()
-            .sortedBy { (via, _) -> via?.type ?: "Other" }
-    }
+    val byId = remember(allEntities) { allEntities.associateBy { it.id } }
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 scrollBehavior = topAppBarScrollBehavior,
-                title = { Text(text = stringResource(R.string.title_details, currentEntity.name)) },
+                title = {
+                    // The name sits in the header below; it moves up here once scrolled away.
+                    if (headerScrolledAway && currentEntity != null) {
+                        Text(currentEntity.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onClickBack) {
                         Icon(
@@ -149,207 +108,332 @@ fun DetailsDialog(
                     }
                 },
                 actions = {
-                    if (onEditClick != null) {
+                    if (currentEntity != null && onEditClick != null) {
                         IconButton(onClick = { onEditClick(currentEntity) }) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = stringResource(R.string.action_edit),
-                            )
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_edit))
                         }
                     }
-                    if (onDeleteClick != null) {
+                    if (currentEntity != null && onDeleteClick != null) {
                         IconButton(onClick = { onDeleteClick(currentEntity) }) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = stringResource(R.string.action_delete),
-                            )
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.action_delete))
                         }
                     }
                 },
             )
         },
     ) { paddingValues ->
+        // Nothing to display while popping (or before data loads).
+        if (currentEntity == null) return@Scaffold
+
+        val entityConnections = mapState.connections.filter {
+            it.entityA == currentEntity.id || it.entityB == currentEntity.id
+        }
+        val relations = entityConnections.mapNotNull { conn ->
+            val otherId = if (conn.entityA == currentEntity.id) conn.entityB else conn.entityA
+            val other = byId[otherId] ?: return@mapNotNull null
+            RelationRow(other, byId[conn.connectingEntity], conn.details, conn.startDate, conn.endDate)
+        }
+        // Grouped by the connecting entity: "where" first, then "who".
+        val grouped = relations.groupBy { it.viaEntity }
+            .toList()
+            .sortedWith(compareBy({ it.first?.type ?: "~" }, { it.first?.name ?: "" }))
+
+        // For context entities (schools, parties, places...): pairs connected through it.
+        val throughRelations = mapState.connections
+            .filter { it.connectingEntity == currentEntity.id }
+            .mapNotNull { conn ->
+                val first = byId[conn.entityA] ?: return@mapNotNull null
+                val second = byId[conn.entityB] ?: return@mapNotNull null
+                ThroughRow(first, second, conn.details, conn.startDate, conn.endDate)
+            }
+            .sortedBy { it.firstEntity.name.lowercase() }
+
+        val connectedCount = connectedEntityIds(currentEntity.id, mapState.connections).size
+
         Column(
             modifier = modifier
                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                 .padding(paddingValues)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EntityTypeBadge(type = currentEntity.type)
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = currentEntity.name,
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-            }
-            Text(
-                text = stringResource(R.string.details_type, currentEntity.type),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = currentEntity.details ?: stringResource(R.string.details_no_details),
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (currentEntity.details == null) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.onSurface,
-            )
+            DetailsHeader(entity = currentEntity, connectedCount = connectedCount)
 
-            HorizontalDivider()
-
-            Text(
-                text = stringResource(R.string.section_connections),
-                style = MaterialTheme.typography.titleMedium,
-            )
-
-            if (grouped.isEmpty()) {
+            if (grouped.isEmpty() && throughRelations.isEmpty()) {
                 Text(
                     text = stringResource(R.string.no_connections),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                 )
-            } else {
+            }
+
+            if (grouped.isNotEmpty()) {
+                SectionHeader(stringResource(R.string.section_connections))
                 grouped.forEach { (viaEntity, rows) ->
-                    // Via entity header: name + type, opens the via entity's details
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                enabled = viaEntity != null && onEntityClick != null,
-                            ) {
-                                viaEntity?.let { onEntityClick?.invoke(it) }
-                            }
-                            .padding(top = 12.dp, bottom = 4.dp),
-                    ) {
-                        Text(
-                            text = viaEntity?.name ?: stringResource(R.string.via_unknown),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = viaEntity?.type ?: "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    rows.sortedBy { it.otherEntity.name }.forEach { row ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onEntityClick?.invoke(row.otherEntity) }
-                                .padding(vertical = 4.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Text(
-                                text = "→",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 8.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = row.otherEntity.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = row.otherEntity.type,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                viaEntity?.let {
-                                    Text(
-                                        text = stringResource(R.string.via, it.name),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                row.details?.let {
-                                    Text(
-                                        text = it,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                ConnectionDatesText(startDate = row.startDate, endDate = row.endDate)?.let {
-                                    Text(
-                                        text = it,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                        HorizontalDivider()
-                    }
+                    ConnectionGroupCard(
+                        viaEntity = viaEntity,
+                        rows = rows.sortedBy { it.otherEntity.name.lowercase() },
+                        onEntityClick = onEntityClick,
+                    )
                 }
             }
 
-            // For context entities: the pairs connected through this entity
             if (throughRelations.isNotEmpty()) {
-                HorizontalDivider()
-
-                Text(
-                    text = stringResource(R.string.section_connected_through),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-
-                throughRelations.sortedBy { it.firstEntity.name }.forEach { row ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = row.firstEntity.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.clickable(
-                                        enabled = onEntityClick != null,
-                                    ) { onEntityClick?.invoke(row.firstEntity) },
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "↔",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = row.secondEntity.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.clickable(
-                                        enabled = onEntityClick != null,
-                                    ) { onEntityClick?.invoke(row.secondEntity) },
-                                )
-                            }
-                            row.details?.let {
-                                Text(
-                                    text = it,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            ConnectionDatesText(startDate = row.startDate, endDate = row.endDate)?.let {
-                                Text(
-                                    text = it,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                SectionHeader(stringResource(R.string.section_connected_through))
+                DetailsCard {
+                    throughRelations.forEachIndexed { index, row ->
+                        if (index > 0) HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
+                        ThroughRowItem(row = row, onEntityClick = onEntityClick)
                     }
-                    HorizontalDivider()
                 }
             }
+
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** Roughly where the header's name leaves the screen. */
+private const val HEADER_NAME_SCROLL_PX = 400
+
+private data class RelationRow(
+    val otherEntity: Entity,
+    val viaEntity: Entity?,
+    val details: String?,
+    val startDate: LocalDate?,
+    val endDate: LocalDate?,
+)
+
+private data class ThroughRow(
+    val firstEntity: Entity,
+    val secondEntity: Entity,
+    val details: String?,
+    val startDate: LocalDate?,
+    val endDate: LocalDate?,
+)
+
+/** Theme-aware fill color of an entity type, matching the map. */
+@Composable
+fun typeColor(type: String): Color {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return if (type == NodeType.Person.toString()) MaterialTheme.colorScheme.primary
+    else entityTypeColor(type, isDark)
+}
+
+@Composable
+private fun DetailsHeader(entity: Entity, connectedCount: Int) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        EntityTypeBadge(type = entity.type, size = 80.dp)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = entity.name,
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center,
+        )
+        TypePill(type = entity.type)
+        Text(
+            text = pluralStringResource(R.plurals.connected_count, connectedCount, connectedCount),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        entity.details?.let { details ->
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                Text(
+                    text = details,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Small rounded label in the type's color. */
+@Composable
+fun TypePill(type: String, modifier: Modifier = Modifier) {
+    val color = typeColor(type)
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.16f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier,
+    ) {
+        Text(
+            text = type,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+    )
+}
+
+@Composable
+private fun DetailsCard(content: @Composable () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column { content() }
+    }
+}
+
+@Composable
+private fun ConnectionGroupCard(
+    viaEntity: Entity?,
+    rows: List<RelationRow>,
+    onEntityClick: ((Entity) -> Unit)?,
+) {
+    DetailsCard {
+        // Group header: where these people are connected.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = viaEntity != null && onEntityClick != null) {
+                    viaEntity?.let { onEntityClick?.invoke(it) }
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            if (viaEntity != null) {
+                EntityTypeBadge(type = viaEntity.type, size = 28.dp)
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(
+                text = viaEntity?.name ?: stringResource(R.string.via_unknown),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            viaEntity?.let { TypePill(type = it.type) }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        rows.forEachIndexed { index, row ->
+            if (index > 0) HorizontalDivider(modifier = Modifier.padding(start = 68.dp))
+            EntityRowItem(
+                entity = row.otherEntity,
+                details = row.details,
+                startDate = row.startDate,
+                endDate = row.endDate,
+                onClick = onEntityClick?.let { { it(row.otherEntity) } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EntityRowItem(
+    entity: Entity,
+    details: String?,
+    startDate: LocalDate?,
+    endDate: LocalDate?,
+    onClick: (() -> Unit)?,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+    ) {
+        EntityTypeBadge(type = entity.type, size = 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(entity.name, style = MaterialTheme.typography.bodyLarge)
+            details?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ConnectionDatesText(startDate = startDate, endDate = endDate)?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        if (onClick != null) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThroughRowItem(row: ThroughRow, onEntityClick: ((Entity) -> Unit)?) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PersonChip(row.firstEntity, onEntityClick, Modifier.weight(1f, fill = false))
+            Icon(
+                imageVector = Icons.Filled.SyncAlt,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp).size(18.dp),
+            )
+            PersonChip(row.secondEntity, onEntityClick, Modifier.weight(1f, fill = false))
+        }
+        row.details?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        ConnectionDatesText(startDate = row.startDate, endDate = row.endDate)?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PersonChip(entity: Entity, onEntityClick: ((Entity) -> Unit)?, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = modifier,
+        onClick = { onEntityClick?.invoke(entity) },
+        enabled = onEntityClick != null,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        ) {
+            EntityTypeBadge(type = entity.type, size = 24.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(entity.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

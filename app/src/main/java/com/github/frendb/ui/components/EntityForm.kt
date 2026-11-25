@@ -5,6 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -253,332 +259,374 @@ fun EntityFormContent(
         return true
     }
 
-    Column(
-        modifier = modifier
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        // Name
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it; nameError = false },
-            label = { Text(stringResource(R.string.label_name)) },
-            isError = nameError,
-            supportingText = if (nameError) { { Text(stringResource(R.string.error_name_required)) } } else null,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+    fun submit() {
+        // A half-filled relation form counts as part of the edit: keep it
+        // (or show its errors) instead of silently dropping it.
+        if (showRelationForm && (relOtherEntity != null || relViaEntity != null)) {
+            if (!saveRelationForm()) return
+        } else if (showRelationForm) {
+            closeRelationForm()
+        }
+        val validName = name.isNotBlank()
+        val validType = selectedType != null
+        nameError = !validName
+        typeError = !validType
+        if (validName && validType) {
+            onSave(
+                name.trim(),
+                selectedType!!,
+                details.trim().ifBlank { null },
+                newRelations,
+                editedRelations.map { (connId, draft) ->
+                    ConnectionUpdate(existingRelations.first { it.id == connId }, draft)
+                },
+                removedConnections,
+            )
+        }
+    }
 
-        // Type dropdown
-        ExposedDropdownMenuBox(
-            expanded = typeExpanded,
-            onExpandedChange = { typeExpanded = it },
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            OutlinedTextField(
-                value = selectedType ?: "",
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(stringResource(R.string.label_type)) },
-                isError = typeError,
-                supportingText = if (typeError) { { Text(stringResource(R.string.error_type_required)) } } else null,
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            )
-            ExposedDropdownMenu(
-                expanded = typeExpanded,
-                onDismissRequest = { typeExpanded = false },
-            ) {
-                entityTypes.forEach { entityType ->
-                    DropdownMenuItem(
-                        text = { Text(entityType.name) },
-                        onClick = {
-                            selectedType = entityType.name
-                            typeError = false
-                            typeExpanded = false
-                        },
-                    )
-                }
-            }
-        }
-
-        // Details
-        OutlinedTextField(
-            value = details,
-            onValueChange = { details = it },
-            label = { Text(stringResource(R.string.label_details)) },
-            minLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        HorizontalDivider()
-
-        // Relations section
-        Text(
-            text = stringResource(R.string.section_relations),
-            style = MaterialTheme.typography.titleMedium,
-        )
-
-        // Existing relations (edit mode) with edit + remove buttons
-        val visibleExisting = existingRelations.filter { it !in removedConnections }
-        visibleExisting.forEach { conn ->
-            val effective = editedRelations[conn.id]
-            val otherId = effective?.otherEntityId
-                ?: if (conn.entityA == selfEntityId) conn.entityB else conn.entityA
-            val other = allEntities.find { it.id == otherId }
-            val via = allEntities.find { it.id == effective?.connectingEntityId ?: conn.connectingEntity }
-            val rowDetails = effective?.details ?: conn.details
-            val rowStart = effective?.startDate ?: conn.startDate
-            val rowEnd = effective?.endDate ?: conn.endDate
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = other?.name ?: "?", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = stringResource(R.string.via, via?.name ?: "?"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    rowDetails?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    ConnectionDatesText(startDate = rowStart, endDate = rowEnd)?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                IconButton(onClick = { openEditExistingRelation(conn) }) {
-                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_edit))
-                }
-                IconButton(onClick = {
-                    editedRelations.remove(conn.id)
-                    removedConnections = removedConnections + conn
-                }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_delete))
-                }
-            }
-        }
-
-        // New relation drafts with edit + remove buttons
-        newRelations.forEachIndexed { index, draft ->
-            val other = allEntities.find { it.id == draft.otherEntityId }
-            val via = allEntities.find { it.id == draft.connectingEntityId }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = other?.name ?: "?", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = stringResource(R.string.via, via?.name ?: "?"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    draft.details?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    ConnectionDatesText(startDate = draft.startDate, endDate = draft.endDate)?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                IconButton(onClick = { openEditNewRelation(index) }) {
-                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_edit))
-                }
-                IconButton(onClick = { newRelations = newRelations.toMutableList().also { it.removeAt(index) } }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_delete))
-                }
-            }
-        }
-
-        if (visibleExisting.isEmpty() && newRelations.isEmpty()) {
-            Text(
-                text = stringResource(R.string.no_relations),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // Add relation button / sub-form
-        if (!showRelationForm) {
-            OutlinedButton(
-                onClick = { openAddRelationForm() },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.action_add_relation))
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EntityPickerField(
-                    label = stringResource(R.string.label_related_entity),
-                    selected = relOtherEntity,
-                    options = pickableEntities.filter { it.id != relViaEntity?.id },
-                    onSelect = {
-                        relOtherEntity = it
-                        relOtherError = false
-                        relDuplicateError = false
-                    },
-                    errorText = if (relOtherError) stringResource(R.string.error_select_entity) else null,
-                )
-
-                EntityPickerField(
-                    label = stringResource(R.string.label_connecting_entity),
-                    selected = relViaEntity,
-                    options = pickableEntities.filter { it.id != relOtherEntity?.id },
-                    onSelect = {
-                        relViaEntity = it
-                        relViaError = false
-                        relDuplicateError = false
-                    },
-                    errorText = if (relViaError) stringResource(R.string.error_select_connection) else null,
-                )
-
-                // Dates
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = relStartDate?.let { it.format(dateFormatter()) } ?: "",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.label_start_date)) },
-                        trailingIcon = {
-                            IconButton(onClick = { showStartPicker = true }) {
-                                Icon(Icons.Default.CalendarMonth, contentDescription = stringResource(R.string.label_start_date))
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = relEndDate?.let { it.format(dateFormatter()) } ?: "",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.label_end_date)) },
-                        trailingIcon = {
-                            IconButton(onClick = { showEndPicker = true }) {
-                                Icon(Icons.Default.CalendarMonth, contentDescription = stringResource(R.string.label_end_date))
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (relDatesError) {
-                    Text(
-                        text = stringResource(R.string.error_end_before_start),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                if (relDuplicateError) {
-                    Text(
-                        text = stringResource(R.string.error_duplicate_relation),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
+            // --- About ---
+            FormSection(title = stringResource(R.string.section_about)) {
                 OutlinedTextField(
-                    value = relDetails,
-                    onValueChange = { relDetails = it },
-                    label = { Text(stringResource(R.string.label_connection_details)) },
+                    value = name,
+                    onValueChange = { name = it; nameError = false },
+                    label = { Text(stringResource(R.string.label_name)) },
+                    isError = nameError,
+                    supportingText = if (nameError) { { Text(stringResource(R.string.error_name_required)) } } else null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { closeRelationForm() }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                    Button(onClick = { saveRelationForm() }) {
-                        Text(stringResource(R.string.action_save))
+                ExposedDropdownMenuBox(
+                    expanded = typeExpanded,
+                    onExpandedChange = { typeExpanded = it },
+                ) {
+                    OutlinedTextField(
+                        value = selectedType ?: "",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(stringResource(R.string.label_type)) },
+                        isError = typeError,
+                        supportingText = if (typeError) { { Text(stringResource(R.string.error_type_required)) } } else null,
+                        leadingIcon = selectedType?.let { type -> { EntityTypeBadge(type = type, size = 28.dp) } },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = typeExpanded,
+                        onDismissRequest = { typeExpanded = false },
+                    ) {
+                        entityTypes.forEach { entityType ->
+                            DropdownMenuItem(
+                                text = { Text(entityType.name) },
+                                leadingIcon = { EntityTypeBadge(type = entityType.name, size = 28.dp) },
+                                onClick = {
+                                    selectedType = entityType.name
+                                    typeError = false
+                                    typeExpanded = false
+                                },
+                            )
+                        }
                     }
                 }
-            }
 
-            if (showStartPicker) {
-                RelationDatePicker(
-                    initialDate = relStartDate,
-                    onDismiss = { showStartPicker = false },
-                    onConfirm = { picked ->
-                        relStartDate = picked
-                        relDatesError = false
-                        showStartPicker = false
-                    },
-                    onClear = {
-                        relStartDate = null
-                        showStartPicker = false
-                    },
+                OutlinedTextField(
+                    value = details,
+                    onValueChange = { details = it },
+                    label = { Text(stringResource(R.string.label_details)) },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (showEndPicker) {
-                RelationDatePicker(
-                    initialDate = relEndDate,
-                    onDismiss = { showEndPicker = false },
-                    onConfirm = { picked ->
-                        relEndDate = picked
-                        relDatesError = false
-                        showEndPicker = false
-                    },
-                    onClear = {
-                        relEndDate = null
-                        showEndPicker = false
-                    },
-                )
-            }
-        }
 
-        HorizontalDivider()
-
-        // Save button
-        Button(
-            onClick = {
-                // A half-filled relation form counts as part of the edit: keep it
-                // (or show its errors) instead of silently dropping it.
-                if (showRelationForm && (relOtherEntity != null || relViaEntity != null)) {
-                    if (!saveRelationForm()) return@Button
-                } else if (showRelationForm) {
-                    closeRelationForm()
-                }
-                val validName = name.isNotBlank()
-                val validType = selectedType != null
-                nameError = !validName
-                typeError = !validType
-                if (validName && validType) {
-                    onSave(
-                        name.trim(),
-                        selectedType!!,
-                        details.trim().ifBlank { null },
-                        newRelations,
-                        editedRelations.map { (connId, draft) ->
-                            ConnectionUpdate(existingRelations.first { it.id == connId }, draft)
+            // --- Relations ---
+            val visibleExisting = existingRelations.filter { it !in removedConnections }
+            FormSection(title = stringResource(R.string.section_relations)) {
+                visibleExisting.forEach { conn ->
+                    val effective = editedRelations[conn.id]
+                    val otherId = effective?.otherEntityId
+                        ?: if (conn.entityA == selfEntityId) conn.entityB else conn.entityA
+                    RelationListItem(
+                        other = allEntities.find { it.id == otherId },
+                        via = allEntities.find { it.id == (effective?.connectingEntityId ?: conn.connectingEntity) },
+                        details = effective?.details ?: conn.details,
+                        startDate = effective?.startDate ?: conn.startDate,
+                        endDate = effective?.endDate ?: conn.endDate,
+                        isEditing = editingKey == "existing:${conn.id}",
+                        onEdit = { openEditExistingRelation(conn) },
+                        onRemove = {
+                            if (editingKey == "existing:${conn.id}") closeRelationForm()
+                            editedRelations.remove(conn.id)
+                            removedConnections = removedConnections + conn
                         },
-                        removedConnections,
                     )
                 }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.action_save))
+
+                newRelations.forEachIndexed { index, draft ->
+                    RelationListItem(
+                        other = allEntities.find { it.id == draft.otherEntityId },
+                        via = allEntities.find { it.id == draft.connectingEntityId },
+                        details = draft.details,
+                        startDate = draft.startDate,
+                        endDate = draft.endDate,
+                        isEditing = editingKey == "new:$index",
+                        onEdit = { openEditNewRelation(index) },
+                        onRemove = {
+                            // Indices shift on removal, so an open editor on a draft is closed.
+                            if (editingKey.startsWith("new:")) closeRelationForm()
+                            newRelations = newRelations.toMutableList().also { it.removeAt(index) }
+                        },
+                    )
+                }
+
+                if (visibleExisting.isEmpty() && newRelations.isEmpty() && !showRelationForm) {
+                    Text(
+                        text = stringResource(R.string.no_relations),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (!showRelationForm) {
+                    OutlinedButton(
+                        onClick = { openAddRelationForm() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_add_relation))
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (editingKey == EDIT_NONE) R.string.relation_new else R.string.relation_edit
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            EntityPickerField(
+                                label = stringResource(R.string.label_related_entity),
+                                selected = relOtherEntity,
+                                options = pickableEntities.filter { it.id != relViaEntity?.id },
+                                onSelect = {
+                                    relOtherEntity = it
+                                    relOtherError = false
+                                    relDuplicateError = false
+                                },
+                                errorText = if (relOtherError) stringResource(R.string.error_select_entity) else null,
+                            )
+                            EntityPickerField(
+                                label = stringResource(R.string.label_connecting_entity),
+                                selected = relViaEntity,
+                                options = pickableEntities.filter { it.id != relOtherEntity?.id },
+                                onSelect = {
+                                    relViaEntity = it
+                                    relViaError = false
+                                    relDuplicateError = false
+                                },
+                                errorText = if (relViaError) stringResource(R.string.error_select_connection) else null,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DateField(
+                                    label = stringResource(R.string.label_start_date),
+                                    date = relStartDate,
+                                    onClick = { showStartPicker = true },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                DateField(
+                                    label = stringResource(R.string.label_end_date),
+                                    date = relEndDate,
+                                    onClick = { showEndPicker = true },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (relDatesError) ErrorText(stringResource(R.string.error_end_before_start))
+                            if (relDuplicateError) ErrorText(stringResource(R.string.error_duplicate_relation))
+                            OutlinedTextField(
+                                value = relDetails,
+                                onValueChange = { relDetails = it },
+                                label = { Text(stringResource(R.string.label_connection_details)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                TextButton(onClick = { closeRelationForm() }) {
+                                    Text(stringResource(R.string.action_cancel))
+                                }
+                                FilledTonalButton(onClick = { saveRelationForm() }) {
+                                    Text(
+                                        stringResource(
+                                            if (editingKey == EDIT_NONE) R.string.action_add else R.string.action_update
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Save stays reachable at the bottom, however long the form gets.
+        Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { submit() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Icon(Icons.Default.Check, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.action_save))
+            }
         }
     }
+
+    if (showStartPicker) {
+        RelationDatePicker(
+            initialDate = relStartDate,
+            onDismiss = { showStartPicker = false },
+            onConfirm = { picked ->
+                relStartDate = picked
+                relDatesError = false
+                showStartPicker = false
+            },
+            onClear = {
+                relStartDate = null
+                showStartPicker = false
+            },
+        )
+    }
+    if (showEndPicker) {
+        RelationDatePicker(
+            initialDate = relEndDate,
+            onDismiss = { showEndPicker = false },
+            onConfirm = { picked ->
+                relEndDate = picked
+                relDatesError = false
+                showEndPicker = false
+            },
+            onClear = {
+                relEndDate = null
+                showEndPicker = false
+            },
+        )
+    }
+}
+
+/** Titled group of form fields on a soft card. */
+@Composable
+private fun FormSection(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { content() }
+        }
+    }
+}
+
+@Composable
+private fun RelationListItem(
+    other: Entity?,
+    via: Entity?,
+    details: String?,
+    startDate: LocalDate?,
+    endDate: LocalDate?,
+    isEditing: Boolean,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isEditing) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EntityTypeBadge(type = other?.type ?: "", size = 36.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = other?.name ?: "?", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = stringResource(R.string.via, via?.name ?: "?"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                details?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                ConnectionDatesText(startDate = startDate, endDate = endDate)?.let {
+                    Text(text = it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_edit))
+            }
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_delete))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateField(label: String, date: LocalDate?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = date?.format(dateFormatter()) ?: "",
+        onValueChange = {},
+        readOnly = true,
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        trailingIcon = {
+            IconButton(onClick = onClick) {
+                Icon(Icons.Default.CalendarMonth, contentDescription = label)
+            }
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ErrorText(text: String) {
+    Text(text = text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }
 
 @Composable
@@ -687,6 +735,7 @@ private fun EntityPickerField(
             label = { Text(label) },
             isError = errorText != null,
             supportingText = errorText?.let { { Text(it) } },
+            leadingIcon = selected?.let { e -> { EntityTypeBadge(type = e.type, size = 28.dp) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -709,7 +758,11 @@ private fun EntityPickerField(
             }
             filtered.forEach { e ->
                 DropdownMenuItem(
-                    text = { Text("${e.name} (${e.type})") },
+                    text = { Text(e.name) },
+                    leadingIcon = { EntityTypeBadge(type = e.type, size = 28.dp) },
+                    trailingIcon = {
+                        Text(e.type, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
                     onClick = {
                         onSelect(e)
                         query = e.name

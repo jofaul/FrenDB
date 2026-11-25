@@ -61,3 +61,20 @@ fun highlightFor(selected: Uuid, connections: List<Connection>, mode: GraphViewM
     }
     return MapHighlight(nodes, edges)
 }
+
+/**
+ * Every entity that shares a connection with [id]: the other person and the
+ * place they met for a person, everyone who met there for a place. Each
+ * entity counts once, however many connections link it.
+ */
+fun connectedEntityIds(id: Uuid, connections: List<Connection>): Set<Uuid> {
+    val result = HashSet<Uuid>()
+    connections.forEach { c ->
+        if (id != c.entityA && id != c.entityB && id != c.connectingEntity) return@forEach
+        result += c.entityA
+        result += c.entityB
+        result += c.connectingEntity
+    }
+    result -= id
+    return result
+}

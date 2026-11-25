@@ -4,6 +4,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -123,10 +127,17 @@ fun NavApp() {
         }
     }
 
+    // Map and List are tabs of the bottom bar: switch with a quick crossfade
+    // instead of the default push animation.
+    val tabTransition = remember {
+        NavDisplay.transitionSpec { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) } +
+            NavDisplay.popTransitionSpec { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) }
+    }
+
     val entryProvider = entryProvider<NavKey>(
         { key -> NavEntry(key) { } },
         {
-            entry<MapScreenKey> {
+            entry<MapScreenKey>(metadata = tabTransition) {
                 MapScreen(
                     onListClick = {
                         // Map stays the root; List is pushed once, never duplicated.
@@ -142,7 +153,7 @@ fun NavApp() {
                     viewModel = viewModel,
                 )
             }
-            entry<ListScreenKey> { key ->
+            entry<ListScreenKey>(metadata = tabTransition) {
                 ListScreen(
                     onMapClick = {
                         // Removes List and reveals the Map root; no duplicates accumulate.

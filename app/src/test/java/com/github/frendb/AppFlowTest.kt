@@ -97,7 +97,7 @@ class AppFlowTest {
         screenshot("04_map_all")
 
         // List with search.
-        rule.onNodeWithContentDescription("List").performClick()
+        rule.onNodeWithText("List").performClick()
         rule.waitForText("Alice")
         screenshot("05_list")
         rule.onNode(hasSetTextAction() and hasText("Search")).performTextInput("chess")
@@ -108,8 +108,20 @@ class AppFlowTest {
 
         // Details, then delete with undo.
         rule.onAllNodesWithText("Alice").onFirst().performClick()
-        rule.waitForText("Alice Details")
+        rule.waitForText("Best friend from school")
+        rule.waitForText("Connected to", substring = true)
         screenshot("07_details")
+        rule.onNodeWithContentDescription("Edit").performClick()
+        rule.waitForText("Edit Alice")
+        screenshot("07b_edit")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitForText("Best friend from school")
+        // A place lists the people who met there.
+        rule.onNodeWithText("Bean There Cafe").performScrollTo().performClick()
+        rule.waitForText("Coffee shop on Main St")
+        screenshot("07c_place_details")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitForText("Best friend from school")
         rule.onNodeWithContentDescription("Delete").performClick()
         rule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         rule.waitForText("\"Alice\" deleted")
@@ -131,13 +143,12 @@ class AppFlowTest {
         rule.onAllNodesWithText("Person").onFirst().performClick()
         rule.onNodeWithText("Add relation").performClick()
         rule.onNode(hasSetTextAction() and hasText("Related entity")).performTextInput("Ali")
-        rule.onNodeWithText("Alice (Person)").performClick()
+        rule.onNodeWithText("Alice").performClick()
         rule.onNode(hasSetTextAction() and hasText("Connected via")).performTextInput("bean")
-        rule.onNodeWithText("Bean There Cafe (Place)").performClick()
+        rule.onNodeWithText("Bean There Cafe").performClick()
         screenshot("09_add_form")
         // Saving the entity also keeps the still-open relation form.
-        rule.onAllNodesWithText("Save").fetchSemanticsNodes().size.let { assertEquals(2, it) }
-        rule.onAllNodesWithText("Save")[1].performScrollTo().performClick()
+        rule.onNodeWithText("Save").performClick()
         rule.waitUntil(10_000) { runBlocking { repository.getEntities().first().any { it.name == "Zoe" } } }
         val zoe = runBlocking { repository.getEntities().first().first { it.name == "Zoe" } }
         val zoeConnections = runBlocking {
