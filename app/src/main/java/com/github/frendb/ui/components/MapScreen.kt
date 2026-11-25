@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -53,6 +54,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -91,6 +95,7 @@ import androidx.compose.ui.graphics.vector.VectorPainter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -99,6 +104,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
@@ -119,6 +125,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.uuid.Uuid
 
+/** Test tag of the spinner shown while the map layout is computed. */
+const val MAP_LOADING_TAG = "map_loading"
+
 /** Alpha of map elements outside the current selection's neighborhood. */
 private const val DIM_ALPHA = 0.14f
 
@@ -130,7 +139,7 @@ private const val MAX_LABEL_INFLATION = 2f
 
 private fun labelScaleAt(zoom: Float): Float = zoom.coerceIn(MIN_LABEL_SCALE, 1f)
 
-private fun iconForType(type: String): ImageVector = when (type) {
+internal fun iconForType(type: String): ImageVector = when (type) {
     NodeType.Person.toString() -> Icons.Filled.Person
     NodeType.School.toString() -> Icons.Filled.School
     NodeType.Work.toString() -> Icons.Filled.Work
@@ -148,6 +157,7 @@ fun MapScreen(
     onEditClick: (Entity) -> Unit,
     onDeleteClick: (Entity) -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     userId: Uuid? = null,
     viewModel: MainViewModel = viewModel(
         factory = LocalAppContainer.current.mainViewModelFactory,
@@ -425,6 +435,7 @@ fun MapScreen(
 
     val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(scrollBehavior = topAppBarScrollBehavior, title = {
                 Text(text = stringResource(R.string.title_map))
@@ -777,6 +788,24 @@ fun MapScreen(
                 }
             }
 
+            if (nodes.isNotEmpty() && !layoutReady) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .testTag(MAP_LOADING_TAG),
+                )
+            }
+
+            if (uiState.isLoaded && nodes.isEmpty()) {
+                MapEmptyState(
+                    hasOtherEntities = uiState.entities.isNotEmpty(),
+                    onAddClick = onAddClick,
+                    onShowAll = { mode = GraphViewMode.Full },
+                    onSettingsClick = onSettingsClick,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+
             // Legend: which color means which kind of place (All mode only).
             if (mode == GraphViewMode.Full) {
                 val types = remember(nodes) {
@@ -842,6 +871,53 @@ fun MapScreen(
                         menuVisible = false
                     }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapEmptyState(
+    hasOtherEntities: Boolean,
+    onAddClick: () -> Unit,
+    onShowAll: () -> Unit,
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.People,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(56.dp),
+        )
+        Text(
+            text = stringResource(if (hasOtherEntities) R.string.map_empty_people else R.string.map_empty_title),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        if (hasOtherEntities) {
+            FilledTonalButton(onClick = onShowAll) {
+                Text(stringResource(R.string.map_show_all))
+            }
+        } else {
+            Text(
+                text = stringResource(R.string.map_empty_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            FilledTonalButton(onClick = onAddClick) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.title_add_entity))
+            }
+            TextButton(onClick = onSettingsClick) {
+                Text(stringResource(R.string.load_test_data_in_settings))
             }
         }
     }

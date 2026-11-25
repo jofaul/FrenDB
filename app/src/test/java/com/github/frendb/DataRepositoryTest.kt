@@ -10,7 +10,8 @@ import com.github.frendb.db.UserDao
 import com.github.frendb.model.Connection
 import com.github.frendb.model.Entity
 import com.github.frendb.model.User
-import com.github.frendb.network.FrenDbApi
+import com.github.frendb.backup.Backup
+import com.github.frendb.model.EntityType
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -37,7 +38,6 @@ class DataRepositoryTest {
     private lateinit var entityTypeDao: EntityTypeDao
     private lateinit var userDao: UserDao
     private lateinit var debugDao: DebugDao
-    private lateinit var api: FrenDbApi
     private lateinit var repository: DataRepository
 
     private val testUser = User(name = "test", id = Uuid.random())
@@ -74,11 +74,8 @@ class DataRepositoryTest {
         every { database.userDao() } returns userDao
         every { database.debugDao() } returns debugDao
 
-        api = mockk(relaxed = true)
-
         repository = DataRepository(
             user = testUser,
-            api = api,
             database = database,
             prefs = prefs,
             runTransaction = { block -> block() },
@@ -136,59 +133,121 @@ class DataRepositoryTest {
         assertEquals(entity, result)
     }
 
-    // --- Seeding ---
+    // --- Setup & test data ---
 
     @Test
-    fun `ensureSeeded seeds sample data when db is empty and not flagged`() = runTest {
-        coEvery { entityDao.count() } returns 0
-        // userDao returns null by default via relaxed mock -> user gets inserted.
-
-        repository.ensureSeeded()
-
-        verify { prefsEditor.putInt("seed_version", 1) }
-        coVerify(atLeast = 1) { entityDao.insert(any()) }
-        coVerify(atLeast = 1) { connectionDao.insert(any()) }
-        coVerify { userDao.insert(testUser) }
-        coVerify(atLeast = 1) { entityTypeDao.insert(any()) }
-    }
-
-    @Test
-    fun `ensureSeeded skips seeding when flag is already current`() = runTest {
-        every { prefs.getInt("seed_version", any()) } returns 1
-
-        repository.ensureSeeded()
-
-        coVerify(exactly = 0) { entityDao.insert(any()) }
-    }
-
-    @Test
-    fun `ensureSeeded skips seeding when db already has data`() = runTest {
-        every { prefs.getInt(any(), any()) } returns 0
-        coEvery { entityDao.count() } returns 5
-
-        repository.ensureSeeded()
-
-        coVerify(exactly = 0) { entityDao.insert(any()) }
-    }
-
-    @Test
-    fun `ensureSeeded registers the user when missing`() = runTest {
-        every { prefs.getInt(any(), any()) } returns 1
-        coEvery { userDao.getById(testUser.id) } returns null
-
-        repository.ensureSeeded()
+    fun `ensureReady registers the user and default types but no sample data`() = runTest {
+        repository.ensureReady()
 
         coVerify { userDao.insert(testUser) }
+        coVerify(exactly = DEFAULT_ENTITY_TYPES.size) { entityTypeDao.insert(any()) }
+        coVerify(exactly = 0) { entityDao.insert(any()) }
+        coVerify(exactly = 0) { connectionDao.insert(any()) }
     }
 
     @Test
-    fun `resetTestData wipes reseeds and updates flag`() = runTest {
-        repository.resetTestData()
+    fun `ensureReady skips rows that already exist`() = runTest {
+        coEvery { userDao.getById(testUser.id) } returns testUser
+        coEvery { entityTypeDao.getByName(any()) } answers { EntityType(firstArg()) }
+
+        repository.ensureReady()
+
+        coVerify(exactly = 0) { userDao.insert(any()) }
+        coVerify(exactly = 0) { entityTypeDao.insert(any()) }
+    }
+
+    @Test
+    fun `loadTestData wipes and inserts the sample dataset`() = runTest {
+        repository.loadTestData()
 
         coVerify { debugDao.deleteAllConnections() }
         coVerify { debugDao.deleteAllEntities() }
         coVerify(atLeast = 1) { entityDao.insert(any()) }
-        verify { prefsEditor.putInt("seed_version", 1) }
+        coVerify(atLeast = 1) { connectionDao.insert(any()) }
+        coVerify(atLeast = 1) { entityTypeDao.insert(any()) }
+    }
+
+    @Test
+    fun `deleteAllData wipes but keeps the app usable`() = runTest {
+        repository.setCurrentUserId(Uuid.random())
+
+        repository.deleteAllData()
+
+        coVerify { debugDao.deleteAllEntities() }
+        coVerify { debugDao.deleteAllEntityTypes() }
+        coVerify(exactly = 0) { debugDao.deleteAllUsers() }
+        coVerify(exactly = DEFAULT_ENTITY_TYPES.size) { entityTypeDao.insert(any()) }
+        coVerify(exactly = 0) { entityDao.insert(any()) }
+        assertNull(repository.currentUserId.value)
+    }
+
+    // --- Entity types ---
+
+    @Test
+    fun `addEntityType rejects blank and duplicate names`() = runTest {
+        coEvery { entityTypeDao.getAll() } returns listOf(EntityType("Club"))
+
+        assertEquals(AddTypeResult.Blank, repository.addEntityType("  ", null))
+        assertEquals(AddTypeResult.AlreadyExists, repository.addEntityType("club", null))
+        assertEquals(AddTypeResult.Added, repository.addEntityType(" Hobby ", null))
+        coVerify(exactly = 1) { entityTypeDao.insert(EntityType("Hobby", null)) }
+    }
+
+    @Test
+    fun `deleteEntityType refuses types that are in use`() = runTest {
+        coEvery { entityTypeDao.usageCount("Club") } returns 2
+        coEvery { entityTypeDao.usageCount("Hobby") } returns 0
+
+        assertEquals(false, repository.deleteEntityType(EntityType("Club")))
+        assertEquals(true, repository.deleteEntityType(EntityType("Hobby")))
+        coVerify(exactly = 1) { entityTypeDao.delete(any()) }
+    }
+
+    // --- Backup ---
+
+    @Test
+    fun `export and import round trip keeps entities and valid connections`() = runTest {
+        val foreignUser = Uuid.random()
+        val a = Entity(creatorId = foreignUser, name = "A", type = "Person")
+        val b = Entity(creatorId = foreignUser, name = "B", type = "Club")
+        val ok = Connection(
+            creatorId = foreignUser, entityA = a.id, entityB = b.id, connectingEntity = b.id,
+            startDate = LocalDate.of(2020, 1, 2),
+        )
+        val dangling = Connection(
+            creatorId = foreignUser, entityA = a.id, entityB = Uuid.random(), connectingEntity = b.id,
+        )
+        coEvery { entityTypeDao.getAll() } returns listOf(EntityType("Person"))
+        coEvery { entityDao.getAll() } returns listOf(a, b)
+        coEvery { connectionDao.getAll() } returns listOf(ok, dangling)
+
+        val text = repository.exportBackup()
+        val summary = repository.importBackup(text)
+
+        assertEquals(2, summary.entities)
+        assertEquals(1, summary.connections)
+        coVerify { debugDao.deleteAllEntities() }
+        // Rows are adopted by the local user; missing types are created.
+        coVerify { entityDao.insert(a.copy(creatorId = testUser.id)) }
+        coVerify { entityTypeDao.insert(EntityType("Club")) }
+        coVerify { connectionDao.insert(ok.copy(creatorId = testUser.id)) }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `importBackup rejects files that are not backups`() = runTest {
+        repository.importBackup("{\"hello\": 1}")
+    }
+
+    @Test
+    fun `importBackup leaves data alone when the file is invalid`() = runTest {
+        runCatching { repository.importBackup("not json") }
+        coVerify(exactly = 0) { debugDao.deleteAllEntities() }
+    }
+
+    @Test
+    fun `backup format is versioned`() {
+        val text = Backup.encode(Backup())
+        assertTrue(text.contains("frendb-backup"))
     }
 
     // --- Adding entities ---

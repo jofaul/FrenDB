@@ -9,10 +9,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
@@ -24,6 +31,9 @@ import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.github.frendb.App
 import com.github.frendb.LocalAppContainer
+import com.github.frendb.R
+import com.github.frendb.model.Entity
+import kotlinx.coroutines.launch
 import com.github.frendb.viewmodel.MainViewModel
 import com.github.frendb.ui.theme.FrenDBTheme
 import kotlinx.serialization.Serializable
@@ -43,9 +53,6 @@ data object AddDialogKey : NavKey
 
 @Serializable
 data class EditDialogKey(val entityId: Uuid) : NavKey
-
-@Serializable
-data class DeleteDialogKey(val entityId: Uuid) : NavKey
 
 @Serializable
 data class DetailsScreenKey(val entityId: Uuid) : NavKey
@@ -77,6 +84,44 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun NavApp() {
     val backStack = rememberNavBackStack(MapScreenKey)
+    // One ViewModel for the whole app, owned by the activity: writes started
+    // from a screen must survive that screen being popped off the back stack.
+    val viewModel: MainViewModel = viewModel(
+        factory = LocalAppContainer.current.mainViewModelFactory,
+    )
+    val snackbarHostState = remember { SnackbarHostState() }
+    val appScope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    var pendingDelete by remember { mutableStateOf<Entity?>(null) }
+    // Back interceptors of screens with unsaved changes, by their key.
+    val backGuards = remember { mutableStateMapOf<NavKey, () -> Unit>() }
+    fun guardsFor(key: NavKey) = BackGuardRegistry { guard ->
+        if (guard == null) backGuards.remove(key) else backGuards[key] = guard
+    }
+
+    /** Pops [key] if it is on top; repeated calls (e.g. back + auto-close) never pop more. */
+    fun pop(key: NavKey) {
+        if (backStack.size > 1 && backStack.lastOrNull() == key) backStack.removeLastOrNull()
+    }
+
+    fun push(key: NavKey) {
+        if (backStack.lastOrNull() != key) backStack.add(key)
+    }
+
+    fun confirmDelete(entity: Entity) {
+        viewModel.deleteEntityWithUndo(entity) {
+            appScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result = snackbarHostState.showSnackbar(
+                    message = resources.getString(R.string.deleted, entity.name),
+                    actionLabel = resources.getString(R.string.undo),
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete()
+            }
+        }
+    }
 
     val entryProvider = entryProvider<NavKey>(
         { key -> NavEntry(key) { } },
@@ -88,113 +133,75 @@ fun NavApp() {
                         backStack.removeIf { it is ListScreenKey }
                         backStack.add(ListScreenKey)
                     },
-                    onSettingsClick = {
-                        backStack.add(SettingsScreenKey)
-                    },
-                    onAddClick = {
-                        backStack.add(AddDialogKey)
-                    },
-                    onEntityClick = {
-                        backStack.add(DetailsScreenKey(it.id))
-                    },
-                    onEditClick = {
-                        backStack.add(EditDialogKey(it.id))
-                    },
-                    onDeleteClick = {
-                        backStack.add(DeleteDialogKey(it.id))
-                    },
+                    onSettingsClick = { push(SettingsScreenKey) },
+                    onAddClick = { push(AddDialogKey) },
+                    onEntityClick = { push(DetailsScreenKey(it.id)) },
+                    onEditClick = { push(EditDialogKey(it.id)) },
+                    onDeleteClick = { pendingDelete = it },
+                    snackbarHostState = snackbarHostState,
+                    viewModel = viewModel,
                 )
             }
-            entry<ListScreenKey> {
+            entry<ListScreenKey> { key ->
                 ListScreen(
                     onMapClick = {
                         // Removes List and reveals the Map root; no duplicates accumulate.
                         backStack.removeIf { it is ListScreenKey }
                     },
-                    onSettingsClick = {
-                        backStack.add(SettingsScreenKey)
-                    },
-                    onAddClick = {
-                        backStack.add(AddDialogKey)
-                    },
-                    onEntityClick = {
-                        backStack.add(DetailsScreenKey(it.id))
-                    },
-                    onEditClick = {
-                        backStack.add(EditDialogKey(it.id))
-                    },
+                    onSettingsClick = { push(SettingsScreenKey) },
+                    onAddClick = { push(AddDialogKey) },
+                    onEntityClick = { push(DetailsScreenKey(it.id)) },
+                    onEditClick = { push(EditDialogKey(it.id)) },
+                    onDeleteClick = { pendingDelete = it },
+                    snackbarHostState = snackbarHostState,
+                    viewModel = viewModel,
                 )
             }
-            entry<SettingsScreenKey> {
+            entry<SettingsScreenKey> { key ->
                 SettingsScreen(
-                    onClickBack = {
-                        backStack.removeIf { it is SettingsScreenKey }
-                    }
+                    onClickBack = { pop(key) },
+                    snackbarHostState = snackbarHostState,
+                    viewModel = viewModel,
                 )
             }
-            entry<EditDialogKey> {
+            entry<EditDialogKey> { key ->
                 EditDialog(
-                    entityId = it.entityId,
-                    onClickBack = {
-                        backStack.removeIf { key -> key is EditDialogKey && key.entityId == it.entityId }
-                    }
+                    entityId = key.entityId,
+                    onClickBack = { pop(key) },
+                    backGuards = remember(key) { guardsFor(key) },
+                    viewModel = viewModel,
                 )
             }
-            entry<DetailsScreenKey> {
+            entry<DetailsScreenKey> { key ->
                 DetailsDialog(
-                    entityId = it.entityId,
-                    onClickBack = {
-                        backStack.removeIf { key -> key is DetailsScreenKey && key.entityId == it.entityId }
-                    },
-                    onEntityClick = { relatedEntity ->
-                        backStack.add(DetailsScreenKey(relatedEntity.id))
-                    },
-                    onEditClick = { entityToEdit ->
-                        backStack.add(EditDialogKey(entityToEdit.id))
-                    },
+                    entityId = key.entityId,
+                    onClickBack = { pop(key) },
+                    onEntityClick = { relatedEntity -> push(DetailsScreenKey(relatedEntity.id)) },
+                    onEditClick = { entityToEdit -> push(EditDialogKey(entityToEdit.id)) },
+                    onDeleteClick = { pendingDelete = it },
+                    snackbarHostState = snackbarHostState,
+                    viewModel = viewModel,
                 )
             }
-            entry<AddDialogKey> {
+            entry<AddDialogKey> { key ->
                 AddDialog(
-                    onClickBack = {
-                        backStack.removeIf { it is AddDialogKey }
-                    }
+                    onClickBack = { pop(key) },
+                    backGuards = remember(key) { guardsFor(key) },
+                    viewModel = viewModel,
                 )
-            }
-            entry<DeleteDialogKey> { key ->
-                val viewModel: MainViewModel = viewModel(
-                    factory = LocalAppContainer.current.mainViewModelFactory,
-                )
-                val mapState by viewModel.mapScreenUiState.collectAsState()
-                val entity = mapState.entities.find { it.id == key.entityId }
-
-                // The entity may already be gone (or not loaded yet); only dismiss once
-                // we know it is really missing.
-                LaunchedEffect(mapState.entities, key.entityId) {
-                    if (mapState.entities.isNotEmpty() && entity == null) {
-                        backStack.removeIf { it is DeleteDialogKey && it.entityId == key.entityId }
-                    }
-                }
-
-                if (entity != null) {
-                    DeleteDialog(
-                        entity = entity,
-                        onDismissRequest = {
-                            backStack.removeIf { it is DeleteDialogKey && it.entityId == key.entityId }
-                        },
-                        onConfirmation = {
-                            viewModel.deleteEntityWithUndo(it) {}
-                            backStack.removeIf { it is DeleteDialogKey && it.entityId == key.entityId }
-                        },
-                    )
-                }
             }
         }
     )
 
     NavDisplay(
         backStack = backStack,
-        onBack = { backStack.removeLastOrNull() },
+        onBack = {
+            val guard = backStack.lastOrNull()?.let { backGuards[it] }
+            when {
+                guard != null -> guard()
+                backStack.size > 1 -> backStack.removeLastOrNull()
+            }
+        },
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
@@ -202,4 +209,15 @@ fun NavApp() {
         sceneStrategies = listOf(SinglePaneSceneStrategy()),
         entryProvider = entryProvider,
     )
+
+    pendingDelete?.let { entity ->
+        DeleteDialog(
+            entity = entity,
+            onDismissRequest = { pendingDelete = null },
+            onConfirmation = {
+                pendingDelete = null
+                confirmDelete(it)
+            },
+        )
+    }
 }

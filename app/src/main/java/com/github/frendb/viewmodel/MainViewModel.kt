@@ -2,12 +2,15 @@ package com.github.frendb.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.frendb.AddTypeResult
 import com.github.frendb.ConnectionUpdate
 import com.github.frendb.DataRepository
+import com.github.frendb.ImportSummary
 import com.github.frendb.RelationDraft
 import com.github.frendb.model.Connection
 import com.github.frendb.model.Entity
 import com.github.frendb.model.EntityType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -16,13 +19,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.uuid.Uuid
 
+/**
+ * The app's only ViewModel. It is scoped to the activity (see NavApp), so
+ * writes launched from a screen keep running after that screen is closed.
+ */
 class MainViewModel(
     private val repository: DataRepository,
 ) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            repository.ensureSeeded()
+            repository.ensureReady()
         }
     }
 
@@ -74,16 +81,66 @@ class MainViewModel(
         }
     }
 
-    fun resetTestData(onDone: () -> Unit = {}) {
+    /** Replaces all data with the sample dataset. */
+    fun loadTestData(onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            repository.resetTestData()
+            repository.loadTestData()
             onDone()
+        }
+    }
+
+    fun deleteAllData(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.deleteAllData()
+            recentlyDeleted = null
+            onDone()
+        }
+    }
+
+    fun addEntityType(name: String, description: String?, onResult: (AddTypeResult) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(repository.addEntityType(name, description))
+        }
+    }
+
+    fun deleteEntityType(type: EntityType, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(repository.deleteEntityType(type))
+        }
+    }
+
+    /** Produces backup file contents; [onResult] gets null if that failed. */
+    fun exportBackup(onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val text = try {
+                repository.exportBackup()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            onResult(text)
+        }
+    }
+
+    /** Replaces all data with a backup; [onResult] gets a failure if [text] is not a valid backup. */
+    fun importBackup(text: String, onResult: (Result<ImportSummary>) -> Unit) {
+        viewModelScope.launch {
+            val result = try {
+                Result.success(repository.importBackup(text))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            if (result.isSuccess) recentlyDeleted = null
+            onResult(result)
         }
     }
 
     val mapScreenUiState: StateFlow<MapScreenUiState> =
         repository.getEntities().combine(repository.getConnections()) { entities, connections ->
-            MapScreenUiState(entities = entities, connections = connections)
+            MapScreenUiState(entities = entities, connections = connections, isLoaded = true)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(TIMEOUT_MILLIS),
@@ -91,7 +148,7 @@ class MainViewModel(
         )
 
     val listScreenUiState: StateFlow<ListScreenUiState> = repository.getEntities().map { entities ->
-        ListScreenUiState(entities = entities)
+        ListScreenUiState(entities = entities, isLoaded = true)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(TIMEOUT_MILLIS),
@@ -119,11 +176,15 @@ class MainViewModel(
 
 data class ListScreenUiState(
     val entities: List<Entity> = listOf(),
+    /** False until the database delivered its first result. */
+    val isLoaded: Boolean = false,
 )
 
 data class MapScreenUiState(
     val entities: List<Entity> = listOf(),
     val connections: List<Connection> = listOf(),
+    /** False until the database delivered its first result. */
+    val isLoaded: Boolean = false,
 )
 
 private const val TIMEOUT_MILLIS = 5_000L

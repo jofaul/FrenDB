@@ -59,8 +59,14 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `init triggers initial seeding`() = runTest {
-        coVerify { repository.ensureSeeded() }
+    fun `init prepares the database without seeding`() = runTest {
+        coVerify { repository.ensureReady() }
+        coVerify(exactly = 0) { repository.loadTestData() }
+    }
+
+    @Test
+    fun `ui state reports loaded once data arrives`() = runTest {
+        assertEquals(true, viewModel.mapScreenUiState.first { it.isLoaded }.isLoaded)
     }
 
     @Test
@@ -179,10 +185,26 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `resetTestData calls repository and onDone callback`() = runTest {
+    fun `loadTestData calls repository and onDone callback`() = runTest {
         var doneCalled = false
-        viewModel.resetTestData { doneCalled = true }
-        coVerify { repository.resetTestData() }
+        viewModel.loadTestData { doneCalled = true }
+        coVerify { repository.loadTestData() }
         assertEquals(true, doneCalled)
+    }
+
+    @Test
+    fun `deleteAllData calls repository and onDone callback`() = runTest {
+        var doneCalled = false
+        viewModel.deleteAllData { doneCalled = true }
+        coVerify { repository.deleteAllData() }
+        assertEquals(true, doneCalled)
+    }
+
+    @Test
+    fun `importBackup reports invalid files as failure`() = runTest {
+        coEvery { repository.importBackup(any()) } throws IllegalArgumentException("nope")
+        var result: Result<*>? = null
+        viewModel.importBackup("garbage") { result = it }
+        assertEquals(true, result?.isFailure)
     }
 }

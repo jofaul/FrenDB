@@ -14,8 +14,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(
-            // TODO: replace with a proper local-user onboarding/config before going online.
-            user = User(name = "jonathan", id = Uuid.parse(LOCAL_USER_ID)),
+            // The app is offline-only with a single local owner for all rows.
+            user = User(name = "local", id = Uuid.parse(LOCAL_USER_ID)),
             factory = Factory(this),
         )
     }

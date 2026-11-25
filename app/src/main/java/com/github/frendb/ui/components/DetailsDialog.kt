@@ -12,12 +12,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -43,7 +46,9 @@ fun DetailsDialog(
     onClickBack: () -> Unit,
     onEntityClick: ((com.github.frendb.model.Entity) -> Unit)? = null,
     onEditClick: ((com.github.frendb.model.Entity) -> Unit)? = null,
+    onDeleteClick: ((com.github.frendb.model.Entity) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     viewModel: MainViewModel = viewModel(
         factory = LocalAppContainer.current.mainViewModelFactory,
     ),
@@ -55,13 +60,13 @@ fun DetailsDialog(
     val currentEntity = mapState.entities.find { it.id == entityId }
 
     // The entity may have been deleted elsewhere; close instead of showing a ghost.
-    LaunchedEffect(mapState.entities, entityId) {
-        if (mapState.entities.isNotEmpty() && currentEntity == null) onClickBack()
+    LaunchedEffect(mapState.isLoaded, mapState.entities, entityId) {
+        if (mapState.isLoaded && currentEntity == null) onClickBack()
     }
 
     if (currentEntity == null) {
         // Nothing to display while popping (or before data loads).
-        if (mapState.entities.isEmpty()) {
+        if (!mapState.isLoaded) {
             Scaffold(
                 topBar = {
                     TopAppBar(
@@ -76,7 +81,7 @@ fun DetailsDialog(
                         },
                     )
                 },
-            ) { }
+            ) { padding -> Spacer(Modifier.padding(padding)) }
         }
         return
     }
@@ -130,6 +135,7 @@ fun DetailsDialog(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 scrollBehavior = topAppBarScrollBehavior,
@@ -151,6 +157,14 @@ fun DetailsDialog(
                             )
                         }
                     }
+                    if (onDeleteClick != null) {
+                        IconButton(onClick = { onDeleteClick(currentEntity) }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = stringResource(R.string.action_delete),
+                            )
+                        }
+                    }
                 },
             )
         },
@@ -163,10 +177,14 @@ fun DetailsDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = currentEntity.name,
-                style = MaterialTheme.typography.headlineMedium,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                EntityTypeBadge(type = currentEntity.type)
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = currentEntity.name,
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+            }
             Text(
                 text = stringResource(R.string.details_type, currentEntity.type),
                 style = MaterialTheme.typography.titleMedium,

@@ -30,6 +30,7 @@ fun EditDialog(
     entityId: Uuid,
     onClickBack: () -> Unit,
     modifier: Modifier = Modifier,
+    backGuards: BackGuardRegistry? = null,
     viewModel: MainViewModel = viewModel(
         factory = LocalAppContainer.current.mainViewModelFactory,
     ),
@@ -44,8 +45,8 @@ fun EditDialog(
     val entity = mapState.entities.find { it.id == entityId }
 
     // The entity may have been deleted elsewhere; close instead of editing a ghost.
-    LaunchedEffect(mapState.entities, entityId) {
-        if (mapState.entities.isNotEmpty() && entity == null) {
+    LaunchedEffect(mapState.isLoaded, mapState.entities, entityId) {
+        if (mapState.isLoaded && entity == null) {
             dirtyState.value = false
             onClickBack()
         }
@@ -63,6 +64,9 @@ fun EditDialog(
             onClickBack()
         }
     }
+
+    // System back / predictive back must ask before throwing edits away, too.
+    UnsavedChangesBackHandler(backGuards, enabled = dirtyState.value) { handleBack() }
 
     Scaffold(
         topBar = {

@@ -23,8 +23,11 @@ interface EntityDao {
     @Query("select count(*) from entity")
     suspend fun count(): Int
 
-    @Query("select * from entity")
+    @Query("select * from entity order by name collate nocase")
     fun getAllAsFlow(): Flow<List<Entity>>
+
+    @Query("select * from entity")
+    suspend fun getAll(): List<Entity>
 
     @Query("select * from entity where id = :id and creator_id = :creatorId")
     suspend fun getById(id: Uuid, creatorId: Uuid): Entity?
