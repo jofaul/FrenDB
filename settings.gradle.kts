@@ -17,7 +17,7 @@ plugins {
 }
 
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    // Not FAIL_ON_PROJECT_REPOS: the Kotlin/Wasm toolchain adds repositories for Node.js and Binaryen.
     repositories {
         google()
         mavenCentral()
@@ -25,4 +25,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "FrenDB"
-include(":app")
+include(":shared")
+include(":androidApp")
+include(":sqliteWebWorker")

@@ -1,0 +1,505 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "25bcfb4d46573a79dee367f06583d618",
+    "entities": [
+      {
+        "tableName": "User",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "entity_type",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`name` TEXT NOT NULL, `description` TEXT, `updated_at` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`name`))",
+        "fields": [
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "name"
+          ]
+        }
+      },
+      {
+        "tableName": "Entity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `creator_id` TEXT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `details` TEXT, `updated_at` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`, `creator_id`), FOREIGN KEY(`type`) REFERENCES `entity_type`(`name`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`creator_id`) REFERENCES `User`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creatorId",
+            "columnName": "creator_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "details",
+            "columnName": "details",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id",
+            "creator_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_Entity_creator_id",
+            "unique": false,
+            "columnNames": [
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Entity_creator_id` ON `${TABLE_NAME}` (`creator_id`)"
+          },
+          {
+            "name": "index_Entity_type",
+            "unique": false,
+            "columnNames": [
+              "type"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Entity_type` ON `${TABLE_NAME}` (`type`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "entity_type",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "type"
+            ],
+            "referencedColumns": [
+              "name"
+            ]
+          },
+          {
+            "table": "User",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "creator_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "Connection",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `creator_id` TEXT NOT NULL, `entity_a` TEXT NOT NULL, `entity_b` TEXT NOT NULL, `connecting_entity` TEXT NOT NULL, `start_date` TEXT, `end_date` TEXT, `details` TEXT, `updated_at` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`, `creator_id`), FOREIGN KEY(`creator_id`) REFERENCES `User`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`entity_a`, `creator_id`) REFERENCES `Entity`(`id`, `creator_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`entity_b`, `creator_id`) REFERENCES `Entity`(`id`, `creator_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`connecting_entity`, `creator_id`) REFERENCES `Entity`(`id`, `creator_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creatorId",
+            "columnName": "creator_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entityA",
+            "columnName": "entity_a",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entityB",
+            "columnName": "entity_b",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "connectingEntity",
+            "columnName": "connecting_entity",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startDate",
+            "columnName": "start_date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "endDate",
+            "columnName": "end_date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "details",
+            "columnName": "details",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id",
+            "creator_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_Connection_creator_id",
+            "unique": false,
+            "columnNames": [
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Connection_creator_id` ON `${TABLE_NAME}` (`creator_id`)"
+          },
+          {
+            "name": "index_Connection_entity_a_creator_id",
+            "unique": false,
+            "columnNames": [
+              "entity_a",
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Connection_entity_a_creator_id` ON `${TABLE_NAME}` (`entity_a`, `creator_id`)"
+          },
+          {
+            "name": "index_Connection_entity_b_creator_id",
+            "unique": false,
+            "columnNames": [
+              "entity_b",
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Connection_entity_b_creator_id` ON `${TABLE_NAME}` (`entity_b`, `creator_id`)"
+          },
+          {
+            "name": "index_Connection_connecting_entity_creator_id",
+            "unique": false,
+            "columnNames": [
+              "connecting_entity",
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_Connection_connecting_entity_creator_id` ON `${TABLE_NAME}` (`connecting_entity`, `creator_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "User",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "creator_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "Entity",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "entity_a",
+              "creator_id"
+            ],
+            "referencedColumns": [
+              "id",
+              "creator_id"
+            ]
+          },
+          {
+            "table": "Entity",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "entity_b",
+              "creator_id"
+            ],
+            "referencedColumns": [
+              "id",
+              "creator_id"
+            ]
+          },
+          {
+            "table": "Entity",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "connecting_entity",
+              "creator_id"
+            ],
+            "referencedColumns": [
+              "id",
+              "creator_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "duplicate_entities",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `creator_id` TEXT NOT NULL, `entity_id` TEXT NOT NULL, `duplicate_entity_id` TEXT NOT NULL, `updated_at` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`, `creator_id`, `entity_id`, `duplicate_entity_id`), FOREIGN KEY(`creator_id`) REFERENCES `User`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`entity_id`, `creator_id`) REFERENCES `Entity`(`id`, `creator_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`duplicate_entity_id`, `creator_id`) REFERENCES `Entity`(`id`, `creator_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creatorId",
+            "columnName": "creator_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entityId",
+            "columnName": "entity_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "duplicateEntityId",
+            "columnName": "duplicate_entity_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id",
+            "creator_id",
+            "entity_id",
+            "duplicate_entity_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_duplicate_entities_creator_id",
+            "unique": false,
+            "columnNames": [
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_duplicate_entities_creator_id` ON `${TABLE_NAME}` (`creator_id`)"
+          },
+          {
+            "name": "index_duplicate_entities_entity_id_creator_id",
+            "unique": false,
+            "columnNames": [
+              "entity_id",
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_duplicate_entities_entity_id_creator_id` ON `${TABLE_NAME}` (`entity_id`, `creator_id`)"
+          },
+          {
+            "name": "index_duplicate_entities_duplicate_entity_id_creator_id",
+            "unique": false,
+            "columnNames": [
+              "duplicate_entity_id",
+              "creator_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_duplicate_entities_duplicate_entity_id_creator_id` ON `${TABLE_NAME}` (`duplicate_entity_id`, `creator_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "User",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "creator_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "Entity",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "entity_id",
+              "creator_id"
+            ],
+            "referencedColumns": [
+              "id",
+              "creator_id"
+            ]
+          },
+          {
+            "table": "Entity",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "duplicate_entity_id",
+              "creator_id"
+            ],
+            "referencedColumns": [
+              "id",
+              "creator_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "sync_outbox",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `table_name` TEXT NOT NULL, `row_key` TEXT NOT NULL, `op` TEXT NOT NULL, `payload` TEXT NOT NULL, `created_at` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tableName",
+            "columnName": "table_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rowKey",
+            "columnName": "row_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "operation",
+            "columnName": "op",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payload",
+            "columnName": "payload",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "sync_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `value` TEXT, PRIMARY KEY(`key`))",
+        "fields": [
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value",
+            "columnName": "value",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "key"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '25bcfb4d46573a79dee367f06583d618')"
+    ]
+  }
+}
