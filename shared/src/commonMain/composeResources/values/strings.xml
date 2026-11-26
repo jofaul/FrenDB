@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">FrenDB</string>
+
+    <!-- titles -->
+    <string name="title_details">%1$s Details</string>
+    <string name="title_edit">Edit %1$s</string>
+    <string name="title_map">Entity Map</string>
+    <string name="title_entity_list">Entity List</string>
+    <string name="title_add_entity">Add Entity</string>
+    <string name="title_settings">Settings</string>
+    <string name="title_delete_dialog">Delete entity</string>
+
+    <!-- texts -->
+    <string name="delete_dialog">Are you sure you want to delete "%1$s"? All of its connections will be removed too.</string>
+
+    <!-- common strings -->
+    <string name="deleted">"%1$s" deleted</string>
+    <string name="undo">Undo</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_keep_editing">Keep editing</string>
+    <string name="action_ok">OK</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_back">Back</string>
+    <string name="action_add">Add</string>
+    <string name="action_map">Map</string>
+    <string name="action_list">List</string>
+    <string name="action_load">Load</string>
+    <string name="action_import">Import</string>
+
+    <!-- settings -->
+    <string name="label_current_user">Current user (map focus)</string>
+    <string name="current_user_hint">The map centers on this person and marks them with a ring.</string>
+    <string name="no_user_selected">None (show whole map)</string>
+    <string name="section_entity_types">Entity types</string>
+    <string name="label_new_type">New type</string>
+    <string name="error_type_exists">This type already exists</string>
+    <string name="type_in_use">This type is still used and cannot be deleted</string>
+    <plurals name="type_usage_count">
+        <item quantity="one">Used by %1$d entry</item>
+        <item quantity="other">Used by %1$d entries</item>
+    </plurals>
+    <string name="section_data">Data</string>
+    <string name="data_offline_hint">All data is stored only on this device. Export a backup to keep it safe or move it to another device.</string>
+    <string name="export_backup">Export backup</string>
+    <string name="export_done">Backup saved</string>
+    <string name="export_failed">Could not save the backup</string>
+    <string name="import_backup">Import backup</string>
+    <string name="import_confirm">Importing replaces all current data with the contents of the backup. Continue?</string>
+    <string name="import_done">Imported %1$d entries and %2$d connections</string>
+    <string name="import_failed">Could not read the file</string>
+    <string name="import_invalid">This file is not a valid FrenDB backup</string>
+    <string name="load_test_data">Load test data</string>
+    <string name="load_test_data_confirm">This replaces all current data with a small sample dataset. Continue?</string>
+    <string name="load_test_data_done">Test data loaded</string>
+    <string name="delete_all_data">Delete all data</string>
+    <string name="delete_all_data_confirm">This permanently deletes all entries, connections and custom types. Continue?</string>
+    <string name="delete_all_data_done">All data deleted</string>
+
+    <!-- list -->
+    <string name="search_hint">Search</string>
+    <string name="filter_all">All</string>
+    <string name="list_empty_title">Nothing here yet</string>
+    <string name="list_no_results">No matches</string>
+
+    <!-- add/edit entity form -->
+    <string name="label_name">Name</string>
+    <string name="label_type">Type</string>
+    <string name="label_details">Details (optional)</string>
+    <string name="error_name_required">Name is required</string>
+    <string name="error_type_required">Please select a type</string>
+    <string name="discard_changes_title">Discard changes?</string>
+    <string name="discard_changes_message">You have unsaved changes. Do you want to discard them?</string>
+
+    <!-- relations -->
+    <string name="section_relations">Relations</string>
+    <string name="action_add_relation">Add relation</string>
+    <string name="label_related_entity">Related entity</string>
+    <string name="label_connecting_entity">Connected via</string>
+    <string name="label_connection_details">Relation details (optional)</string>
+    <string name="error_select_entity">Please select an entity</string>
+    <string name="error_select_connection">Please select a connection</string>
+    <string name="no_relations">No relations yet</string>
+    <string name="via">via %1$s</string>
+    <string name="via_unknown">Other</string>
+    <string name="label_start_date">From</string>
+    <string name="label_end_date">Until</string>
+    <string name="error_end_before_start">End date must not be before the start date</string>
+    <string name="error_duplicate_relation">You already have this relation</string>
+    <string name="date_known_since">Known since %1$s</string>
+    <string name="date_known_until">Known until %1$s</string>
+    <string name="date_range">%1$s – %2$s</string>
+
+    <!-- details screen -->
+    <string name="details_type">Type: %1$s</string>
+    <string name="details_no_details">No details</string>
+    <string name="section_connections">Connections</string>
+    <string name="no_connections">No connections</string>
+    <string name="section_connected_through">Connected through this entity</string>
+
+    <!-- map -->
+    <string name="map_mode_people">People</string>
+    <string name="map_mode_full">All</string>
+    <string name="action_details">Details</string>
+    <string name="map_clear_selection">Clear selection</string>
+    <string name="map_empty_title">Your map is empty</string>
+    <string name="map_empty_hint">Add people and the places where you met them to build your map.</string>
+    <string name="map_empty_people">No people yet</string>
+    <string name="map_show_all">Show all entries</string>
+    <string name="load_test_data_in_settings">Or load test data in the settings</string>
+    <plurals name="connected_count">
+        <item quantity="one">Connected to %1$d entry</item>
+        <item quantity="other">Connected to %1$d entries</item>
+    </plurals>
+    <string name="section_about">About</string>
+    <string name="relation_new">New relation</string>
+    <string name="relation_edit">Edit relation</string>
+    <string name="action_update">Update</string>
+    <string name="details_connected_through_hint">People and things connected via %1$s</string>
+</resources>
