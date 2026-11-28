@@ -1,5 +1,5 @@
-# FrenDB-App
-An App I want to make for fun, for the FrenDB project we never really got started :)
+# FrenDB
+An App (turned Compose Multiplatform) I want to make for fun, for the FrenDB project we never really got started :)
 
 FrenDB keeps track of who you know and where you met them. It runs on
 **Android, iOS, desktop (Windows/macOS/Linux) and the web** from one Compose
