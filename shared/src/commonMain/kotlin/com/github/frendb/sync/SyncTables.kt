@@ -7,6 +7,7 @@ import androidx.room3.Insert
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.Upsert
+import com.github.frendb.sync.protocol.SyncTables
 import kotlinx.coroutines.flow.Flow
 
 /** Kind of change recorded in the outbox. */
@@ -24,11 +25,14 @@ enum class SyncOperation {
     FULL_REPLACE,
 }
 
-/** Table names used in [SyncOutboxEntry.tableName]. They match the Room table names. */
+/**
+ * Table names used in [SyncOutboxEntry.tableName]. They match the Room table names and the
+ * names in the sync protocol.
+ */
 object SyncTable {
-    const val ENTITY = "entity"
-    const val CONNECTION = "connection"
-    const val ENTITY_TYPE = "entity_type"
+    const val ENTITY = SyncTables.ENTITY
+    const val CONNECTION = SyncTables.CONNECTION
+    const val ENTITY_TYPE = SyncTables.ENTITY_TYPE
     const val ALL = "*"
 }
 
@@ -43,9 +47,19 @@ data class SyncOutboxEntry(
     /** Primary key of the changed row (entity/connection id, or the type name). */
     @ColumnInfo(name = "row_key") val rowKey: String,
     @ColumnInfo(name = "op") val operation: SyncOperation,
-    /** JSON of the row (see [SyncJson]); empty for [SyncOperation.FULL_REPLACE]. */
+    /** JSON of the row (for information; pushes read the current row); empty for [SyncOperation.FULL_REPLACE]. */
     @ColumnInfo(name = "payload") val payload: String,
+    /**
+     * When the change happened (epoch millis): the row's new `updated_at`, the time of a
+     * delete, or the time of a full replace. Sent as `deleted_at` / `snapshot_at`.
+     */
     @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+/** The row an outbox entry is about. */
+data class SyncRowKey(
+    @ColumnInfo(name = "table_name") val tableName: String,
+    @ColumnInfo(name = "row_key") val rowKey: String,
 )
 
 /** Small key/value store for sync bookkeeping, e.g. [SyncStateKeys.LAST_PULL_CURSOR]. */
@@ -61,6 +75,9 @@ object SyncStateKeys {
 
     /** Epoch millis of the last successful sync. */
     const val LAST_SYNC_AT = "last_sync_at"
+
+    /** Set once this device's data was merged into the connected account (first sync). */
+    const val INITIAL_UPLOAD_DONE = "initial_upload_done"
 }
 
 @Dao
@@ -80,6 +97,13 @@ interface SyncOutboxDao {
     @Query("select count(*) from sync_outbox")
     fun countAsFlow(): Flow<Int>
 
+    /** Rows with an unpushed change. */
+    @Query("select distinct table_name, row_key from sync_outbox where op != 'FULL_REPLACE'")
+    suspend fun pendingRows(): List<SyncRowKey>
+
+    @Query("select exists(select 1 from sync_outbox where op = 'FULL_REPLACE')")
+    suspend fun hasFullReplace(): Boolean
+
     @Query("delete from sync_outbox where id <= :maxId")
     suspend fun deleteUpTo(maxId: Long)
 
@@ -92,6 +116,12 @@ interface SyncStateDao {
     @Query("select value from sync_state where `key` = :key")
     suspend fun get(key: String): String?
 
+    @Query("select value from sync_state where `key` = :key")
+    fun getAsFlow(key: String): Flow<String?>
+
     @Upsert
     suspend fun put(entry: SyncStateEntry)
+
+    @Query("delete from sync_state where `key` in (:keys)")
+    suspend fun delete(keys: List<String>)
 }

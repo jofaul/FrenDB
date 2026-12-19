@@ -44,6 +44,33 @@
         <item quantity="one">Used by %1$d entry</item>
         <item quantity="other">Used by %1$d entries</item>
     </plurals>
+    <!-- sync -->
+    <string name="section_sync">Sync</string>
+    <string name="sync_hint">Keep your data in sync on all your devices through your own FrenDB server. Without a server, everything stays on this device.</string>
+    <string name="label_server_url">Server URL</string>
+    <string name="label_access_token">Access token</string>
+    <string name="sync_token_hint">The server admin creates one with: frendb-server create-account NAME</string>
+    <string name="action_connect">Connect</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_sync_now">Sync now</string>
+    <string name="sync_connected">Connected to %1$s as %2$s</string>
+    <string name="sync_connected_done">Connected as %1$s</string>
+    <string name="sync_status_syncing">Syncing…</string>
+    <string name="sync_status_last">Last synced: %1$s</string>
+    <string name="sync_status_never">Not synced yet</string>
+    <plurals name="sync_pending_changes">
+        <item quantity="one">%1$d change waiting to be synced</item>
+        <item quantity="other">%1$d changes waiting to be synced</item>
+    </plurals>
+    <string name="sync_error_unauthorized">The server did not accept the access token.</string>
+    <string name="sync_error_not_a_server">This address does not look like a FrenDB server.</string>
+    <string name="sync_error_unreachable">Could not reach the server.</string>
+    <string name="sync_error_server">The server reported an error (HTTP %1$d).</string>
+    <string name="sync_error_other">Sync failed: %1$s</string>
+    <string name="sync_disconnect_confirm">Stop syncing this device? Its data stays on this device, and the server keeps its copy.</string>
+    <string name="data_synced_hint">Your data is stored on this device and synced with your server.</string>
+    <string name="sync_replace_warning">This device is synced, so this also applies to all your other synced devices.</string>
+
     <string name="section_data">Data</string>
     <string name="data_offline_hint">All data is stored only on this device. Export a backup to keep it safe or move it to another device.</string>
     <string name="export_backup">Export backup</string>

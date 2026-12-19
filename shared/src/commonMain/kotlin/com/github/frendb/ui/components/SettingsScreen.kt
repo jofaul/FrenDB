@@ -66,11 +66,14 @@ import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.readString
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
+import com.github.frendb.sync.ConnectResult
+import com.github.frendb.sync.SyncError
 import com.github.frendb.viewmodel.MainViewModel
+import com.github.frendb.viewmodel.SyncViewModel
 import kotlinx.coroutines.launch
 
 /** Confirmation dialogs the settings screen can show. */
-private enum class PendingAction { LoadTestData, DeleteAll, Import }
+private enum class PendingAction { LoadTestData, DeleteAll, Import, Disconnect }
 
 @Composable
 fun SettingsScreen(
@@ -79,6 +82,9 @@ fun SettingsScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     viewModel: MainViewModel = viewModel(
         factory = LocalAppContainer.current.mainViewModelFactory,
+    ),
+    syncViewModel: SyncViewModel = viewModel(
+        factory = LocalAppContainer.current.syncViewModelFactory,
     ),
 ) {
     val topAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -93,6 +99,10 @@ fun SettingsScreen(
     var pendingImportText by remember { mutableStateOf<String?>(null) }
     var newTypeName by rememberSaveable { mutableStateOf("") }
     var newTypeError by remember { mutableStateOf<StringResource?>(null) }
+    val syncStatus by syncViewModel.status.collectAsState()
+    val connecting by syncViewModel.connecting.collectAsState()
+    var connectError by remember { mutableStateOf<SyncError?>(null) }
+    val synced = syncStatus.connection != null
 
     val selectedUserName = personEntities.find { it.id == currentUserId }?.name
     val usage = remember(listState.entities) { listState.entities.groupingBy { it.type }.eachCount() }
@@ -259,10 +269,30 @@ fun SettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
+            // --- Sync ---
+            SyncSection(
+                status = syncStatus,
+                connecting = connecting,
+                connectError = connectError,
+                onConnect = { url, token ->
+                    connectError = null
+                    syncViewModel.connect(url, token) { result ->
+                        when (result) {
+                            is ConnectResult.Connected -> message(Res.string.sync_connected_done, result.accountName)
+                            is ConnectResult.Failed -> connectError = result.error
+                        }
+                    }
+                },
+                onSyncNow = syncViewModel::syncNow,
+                onDisconnect = { pendingAction = PendingAction.Disconnect },
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
             // --- Data ---
             SectionTitle(stringResource(Res.string.section_data))
             Text(
-                text = stringResource(Res.string.data_offline_hint),
+                text = stringResource(if (synced) Res.string.data_synced_hint else Res.string.data_offline_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -294,10 +324,12 @@ fun SettingsScreen(
             )
         }
 
+        // Replacing all data also replaces it on the other synced devices.
+        val replaceWarning = if (synced) "\n\n" + stringResource(Res.string.sync_replace_warning) else ""
         when (pendingAction) {
             PendingAction.LoadTestData -> ConfirmDialog(
                 title = stringResource(Res.string.load_test_data),
-                text = stringResource(Res.string.load_test_data_confirm),
+                text = stringResource(Res.string.load_test_data_confirm) + replaceWarning,
                 confirmLabel = stringResource(Res.string.action_load),
                 onConfirm = {
                     pendingAction = null
@@ -307,7 +339,7 @@ fun SettingsScreen(
             )
             PendingAction.DeleteAll -> ConfirmDialog(
                 title = stringResource(Res.string.delete_all_data),
-                text = stringResource(Res.string.delete_all_data_confirm),
+                text = stringResource(Res.string.delete_all_data_confirm) + replaceWarning,
                 confirmLabel = stringResource(Res.string.action_delete),
                 destructive = true,
                 onConfirm = {
@@ -318,7 +350,7 @@ fun SettingsScreen(
             )
             PendingAction.Import -> ConfirmDialog(
                 title = stringResource(Res.string.import_backup),
-                text = stringResource(Res.string.import_confirm),
+                text = stringResource(Res.string.import_confirm) + replaceWarning,
                 confirmLabel = stringResource(Res.string.action_import),
                 onConfirm = {
                     val text = pendingImportText
@@ -339,6 +371,16 @@ fun SettingsScreen(
                     pendingAction = null
                     pendingImportText = null
                 },
+            )
+            PendingAction.Disconnect -> ConfirmDialog(
+                title = stringResource(Res.string.action_disconnect),
+                text = stringResource(Res.string.sync_disconnect_confirm),
+                confirmLabel = stringResource(Res.string.action_disconnect),
+                onConfirm = {
+                    pendingAction = null
+                    syncViewModel.disconnect()
+                },
+                onDismiss = { pendingAction = null },
             )
             null -> Unit
         }

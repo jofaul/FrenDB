@@ -22,6 +22,9 @@ targets:
         CFBundleDisplayName: FrenDB
         UILaunchScreen: {}
         CADisableMinimumFrameDurationOnPhone: true
+        # Sync servers must use HTTPS; plain HTTP only to this Mac (simulator + runDev).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

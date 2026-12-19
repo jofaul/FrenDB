@@ -87,6 +87,8 @@ class AppFlowTest {
         rule.onNodeWithText("Load test data").performScrollTo().performClick()
         rule.onNode(hasText("Load") and hasAnyAncestor(isDialog())).performClick()
         rule.waitForText("Test data loaded")
+        // Scrolling down hid the top bar (it comes back on scrolling up), like for a user.
+        rule.onNodeWithText("Current user (map focus)").performScrollTo()
         rule.onNodeWithContentDescription("Back").performClick()
 
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Your map is empty").fetchSemanticsNodes().isEmpty() }

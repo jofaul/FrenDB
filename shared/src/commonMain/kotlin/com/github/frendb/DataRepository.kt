@@ -59,9 +59,13 @@ val DEFAULT_ENTITY_TYPES = listOf(
  * Single source of truth for the app's data. Everything lives in the local Room
  * database and the app works fully offline (offline-first).
  *
- * In preparation for syncing with a server, every write stamps `updated_at` and records
- * the change in the sync outbox ([SyncRecorder]) inside the same transaction. Nothing is
- * sent anywhere until a [com.github.frendb.sync.SyncEngine] with a real API is enabled.
+ * For syncing with a server, every write stamps `updated_at` and records the change in the
+ * sync outbox ([SyncRecorder]) inside the same transaction. The
+ * [com.github.frendb.sync.SyncEngine] sends the outbox once a server is connected.
+ *
+ * Timestamps only move forward per row: an edit or delete is stamped at least one
+ * millisecond after the version it replaces (see [stamp]), so it wins last-write-wins
+ * against that version even if this device's clock is behind.
  */
 class DataRepository(
     private val user: User,
@@ -73,9 +77,21 @@ class DataRepository(
     },
 ) {
     private val setupMutex = Mutex()
-    private val sync = SyncRecorder(database.syncOutboxDao(), clock)
+    private val sync = SyncRecorder(database.syncOutboxDao())
 
     private fun now(): Long = clock.now().toEpochMilliseconds()
+
+    /** The time for a change to a row last changed at [previous]: now, but always after [previous]. */
+    private fun stamp(previous: Long = 0): Long = maxOf(now(), previous + 1)
+
+    /** The time for replacing all data: after every row currently stored. */
+    private suspend fun replaceStamp(): Long = stamp(
+        listOf(
+            database.entityTypeDao().getAll().maxOfOrNull { it.updatedAt },
+            database.entityDao().getAll().maxOfOrNull { it.updatedAt },
+            database.connectionDao().getAll().maxOfOrNull { it.updatedAt },
+        ).maxOf { it ?: 0L }
+    )
 
     private val _currentUserId = MutableStateFlow<Uuid?>(loadCurrentUserId())
     val currentUserId: StateFlow<Uuid?> = _currentUserId.asStateFlow()
@@ -129,23 +145,27 @@ class DataRepository(
         var removedConnections: List<Connection> = emptyList()
         runTransaction {
             removedConnections = database.connectionDao().getAllReferencingEntity(entity.id)
+            val current = database.entityDao().getById(entity.id, entity.creatorId) ?: entity
             database.entityDao().delete(entity)
-            removedConnections.forEach { sync.deleted(it) }
-            sync.deleted(entity)
+            removedConnections.forEach { sync.deleted(it, at = stamp(it.updatedAt)) }
+            sync.deleted(current, at = stamp(current.updatedAt))
         }
         if (_currentUserId.value == entity.id) setCurrentUserId(null)
         return removedConnections
     }
 
-    /** Restores a previously deleted entity together with its connections. */
+    /**
+     * Restores a previously deleted entity together with its connections. They are stamped
+     * after their deletion (which was stamped after their last edit), so the restore wins.
+     */
     suspend fun restoreEntityWithRelations(entity: Entity, connections: List<Connection>) {
         runTransaction {
             if (database.entityTypeDao().getByName(entity.type) == null) {
-                val type = EntityType(entity.type, updatedAt = now())
+                val type = EntityType(entity.type, updatedAt = stamp())
                 database.entityTypeDao().insert(type)
                 sync.upserted(type)
             }
-            val restored = entity.copy(updatedAt = now())
+            val restored = entity.copy(updatedAt = stamp(entity.updatedAt + 1))
             database.entityDao().insert(restored)
             sync.upserted(restored)
             connections.forEach { connection ->
@@ -154,7 +174,7 @@ class DataRepository(
                 val viaExists = database.entityDao().getById(connection.connectingEntity, user.id) != null
                 // Only restore connections whose other participants still exist.
                 if (aExists && bExists && viaExists) {
-                    val restoredConnection = connection.copy(updatedAt = now())
+                    val restoredConnection = connection.copy(updatedAt = stamp(connection.updatedAt + 1))
                     database.connectionDao().insert(restoredConnection)
                     sync.upserted(restoredConnection)
                 }
@@ -170,7 +190,7 @@ class DataRepository(
         relations: List<RelationDraft>,
     ) {
         runTransaction {
-            val entity = Entity(creatorId = user.id, name = name, type = type, details = details, updatedAt = now())
+            val entity = Entity(creatorId = user.id, name = name, type = type, details = details, updatedAt = stamp())
             database.entityDao().insert(entity)
             sync.upserted(entity)
             relations.forEach { r -> insertRelationIfNew(entity.id, r.otherEntityId, r) }
@@ -188,12 +208,14 @@ class DataRepository(
         connectionsToRemove: List<Connection>,
     ) {
         runTransaction {
-            val updated = entity.copy(name = name, type = type, details = details, updatedAt = now())
+            // The stored row may be newer than the edited copy (e.g. a sync ran meanwhile).
+            val previous = maxOf(entity.updatedAt, database.entityDao().getById(entity.id, entity.creatorId)?.updatedAt ?: 0)
+            val updated = entity.copy(name = name, type = type, details = details, updatedAt = stamp(previous))
             database.entityDao().update(updated)
             sync.upserted(updated)
             connectionsToRemove.forEach { connection ->
                 database.connectionDao().delete(connection)
-                sync.deleted(connection)
+                sync.deleted(connection, at = stamp(lastChange(connection)))
             }
             connectionsToUpdate.forEach { (connection, draft) ->
                 val keepA = connection.entityA == entity.id
@@ -204,7 +226,7 @@ class DataRepository(
                     startDate = draft.startDate,
                     endDate = draft.endDate,
                     details = draft.details,
-                    updatedAt = now(),
+                    updatedAt = stamp(lastChange(connection)),
                 )
                 database.connectionDao().update(updatedConnection)
                 sync.upserted(updatedConnection)
@@ -214,6 +236,10 @@ class DataRepository(
         // A person turned into something else can no longer be the map focus.
         if (_currentUserId.value == entity.id && type != "Person") setCurrentUserId(null)
     }
+
+    /** When [connection] last changed, as stored (it may be newer than the given copy). */
+    private suspend fun lastChange(connection: Connection): Long =
+        maxOf(connection.updatedAt, database.connectionDao().getById(connection.id)?.updatedAt ?: 0)
 
     /** Inserts the relation unless the same pair already connected via the same context. */
     private suspend fun insertRelationIfNew(a: Uuid, b: Uuid, draft: RelationDraft) {
@@ -226,7 +252,7 @@ class DataRepository(
             startDate = draft.startDate,
             endDate = draft.endDate,
             details = draft.details,
-            updatedAt = now(),
+            updatedAt = stamp(),
         )
         database.connectionDao().insert(connection)
         sync.upserted(connection)
@@ -244,7 +270,7 @@ class DataRepository(
             if (exists) {
                 result = AddTypeResult.AlreadyExists
             } else {
-                val type = EntityType(trimmed, description?.trim()?.ifBlank { null }, updatedAt = now())
+                val type = EntityType(trimmed, description?.trim()?.ifBlank { null }, updatedAt = stamp())
                 database.entityTypeDao().insert(type)
                 sync.upserted(type)
             }
@@ -261,8 +287,9 @@ class DataRepository(
         var deleted = false
         runTransaction {
             if (database.entityTypeDao().usageCount(type.name) == 0) {
+                val current = database.entityTypeDao().getByName(type.name) ?: type
                 database.entityTypeDao().delete(type)
-                sync.deleted(type)
+                sync.deleted(current, at = stamp(current.updatedAt))
                 deleted = true
             }
         }
@@ -271,12 +298,16 @@ class DataRepository(
 
     // --- Whole-database operations ---
 
-    /** Deletes every entity, connection and custom type. The app stays usable afterwards. */
+    /**
+     * Deletes every entity, connection and custom type. The app stays usable afterwards.
+     * When synced, this applies to every synced device (a full replace).
+     */
     suspend fun deleteAllData() = setupMutex.withLock {
         runTransaction {
+            val at = replaceStamp()
             wipe()
             ensureBaseRows()
-            sync.fullReplace()
+            sync.fullReplace(at)
         }
         setCurrentUserId(null)
     }
@@ -284,10 +315,11 @@ class DataRepository(
     /** Replaces all data with the sample dataset. */
     suspend fun loadTestData() = setupMutex.withLock {
         runTransaction {
+            val at = replaceStamp()
             wipe()
             ensureBaseRows()
-            insertTestData()
-            sync.fullReplace()
+            insertTestData(at)
+            sync.fullReplace(at)
         }
         setCurrentUserId(null)
     }
@@ -319,7 +351,7 @@ class DataRepository(
     suspend fun importBackup(text: String): ImportSummary = setupMutex.withLock {
         val backup = Backup.decode(text)
         // Rows belong to whoever made the backup; adopt them as our own.
-        val stamp = now()
+        val stamp = replaceStamp()
         val entities = backup.entities.distinctBy { it.id }.map { it.copy(creatorId = user.id, updatedAt = stamp) }
         val ids = entities.map { it.id }.toSet()
         val connections = backup.connections
@@ -337,15 +369,15 @@ class DataRepository(
             types.forEach { database.entityTypeDao().insert(it) }
             entities.forEach { database.entityDao().insert(it) }
             connections.forEach { database.connectionDao().insert(it) }
-            sync.fullReplace()
+            sync.fullReplace(stamp)
         }
         if (_currentUserId.value != null && _currentUserId.value !in ids) setCurrentUserId(null)
         ImportSummary(entities = entities.size, connections = connections.size)
     }
 
-    private suspend fun insertTestData() {
+    private suspend fun insertTestData(at: Long) {
         suspend fun entity(name: String, type: String, details: String? = null): Entity {
-            val e = Entity(creatorId = user.id, name = name, type = type, details = details, updatedAt = now())
+            val e = Entity(creatorId = user.id, name = name, type = type, details = details, updatedAt = at)
             database.entityDao().insert(e)
             return e
         }
@@ -368,7 +400,7 @@ class DataRepository(
                     startDate = startDate,
                     endDate = endDate,
                     details = details,
-                    updatedAt = now(),
+                    updatedAt = at,
                 )
             )
         }

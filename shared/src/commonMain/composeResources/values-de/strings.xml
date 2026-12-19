@@ -42,6 +42,33 @@
         <item quantity="one">Von %1$d Eintrag verwendet</item>
         <item quantity="other">Von %1$d Einträgen verwendet</item>
     </plurals>
+    <!-- sync -->
+    <string name="section_sync">Synchronisierung</string>
+    <string name="sync_hint">Halte deine Daten über deinen eigenen FrenDB-Server auf all deinen Geräten synchron. Ohne Server bleibt alles auf diesem Gerät.</string>
+    <string name="label_server_url">Server-URL</string>
+    <string name="label_access_token">Zugangstoken</string>
+    <string name="sync_token_hint">Der Admin des Servers erstellt es mit: frendb-server create-account NAME</string>
+    <string name="action_connect">Verbinden</string>
+    <string name="action_disconnect">Trennen</string>
+    <string name="action_sync_now">Jetzt synchronisieren</string>
+    <string name="sync_connected">Verbunden mit %1$s als %2$s</string>
+    <string name="sync_connected_done">Verbunden als %1$s</string>
+    <string name="sync_status_syncing">Synchronisiere…</string>
+    <string name="sync_status_last">Zuletzt synchronisiert: %1$s</string>
+    <string name="sync_status_never">Noch nicht synchronisiert</string>
+    <plurals name="sync_pending_changes">
+        <item quantity="one">%1$d Änderung wartet auf die Synchronisierung</item>
+        <item quantity="other">%1$d Änderungen warten auf die Synchronisierung</item>
+    </plurals>
+    <string name="sync_error_unauthorized">Der Server hat das Zugangstoken nicht akzeptiert.</string>
+    <string name="sync_error_not_a_server">Diese Adresse scheint kein FrenDB-Server zu sein.</string>
+    <string name="sync_error_unreachable">Der Server ist nicht erreichbar.</string>
+    <string name="sync_error_server">Der Server meldet einen Fehler (HTTP %1$d).</string>
+    <string name="sync_error_other">Synchronisierung fehlgeschlagen: %1$s</string>
+    <string name="sync_disconnect_confirm">Synchronisierung auf diesem Gerät beenden? Die Daten bleiben auf diesem Gerät, und der Server behält seine Kopie.</string>
+    <string name="data_synced_hint">Deine Daten liegen auf diesem Gerät und werden mit deinem Server synchronisiert.</string>
+    <string name="sync_replace_warning">Dieses Gerät wird synchronisiert, daher gilt das auch für alle deine anderen synchronisierten Geräte.</string>
+
     <string name="section_data">Daten</string>
     <string name="data_offline_hint">Alle Daten liegen nur auf diesem Gerät. Exportiere ein Backup, um sie zu sichern oder auf ein anderes Gerät zu übertragen.</string>
     <string name="export_backup">Backup exportieren</string>

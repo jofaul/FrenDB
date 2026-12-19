@@ -32,3 +32,6 @@ output-metadata.json
 
 # Google Services (e.g., APIs or Firebase)
 google-services.json
+
+# Server deployment secrets (see server/.env.example)
+server/.env
