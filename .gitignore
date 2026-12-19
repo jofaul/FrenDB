@@ -23,6 +23,9 @@ output-metadata.json
 .idea/
 *.iml
 
+# Kotlin
+.kotlin/
+
 # Keystore files
 *.jks
 *.keystore
