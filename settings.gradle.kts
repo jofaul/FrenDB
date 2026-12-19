@@ -25,6 +25,16 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "FrenDB"
-include(":shared")
-include(":androidApp")
-include(":sqliteWebWorker")
+
+// The sync wire format, shared by the app and the server.
+include(":syncProtocol")
+// The sync server (Ktor + PostgreSQL).
+include(":server")
+
+// `-Pfrendb.serverOnly=true` builds just the server (used by server/Dockerfile), so no
+// Android SDK, Node.js or Kotlin/Native toolchain is needed.
+if (providers.gradleProperty("frendb.serverOnly").orNull != "true") {
+    include(":shared")
+    include(":androidApp")
+    include(":sqliteWebWorker")
+}

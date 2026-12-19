@@ -6,12 +6,15 @@ import androidx.room3.RoomDatabase
 import com.github.frendb.DataRepository
 import com.github.frendb.db.AppDatabase
 import com.github.frendb.model.User
-import com.github.frendb.sync.KtorSyncApi
-import com.github.frendb.sync.NoOpSyncApi
-import com.github.frendb.sync.SyncConfig
 import com.github.frendb.sync.SyncEngine
+import com.github.frendb.sync.SyncScheduler
+import com.github.frendb.sync.SyncSettings
 import com.github.frendb.viewmodel.MainViewModel
+import com.github.frendb.viewmodel.SyncViewModel
 import com.russhwolf.settings.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlin.uuid.Uuid
 
 /** What each platform's entry point provides to build the [AppContainer]. */
@@ -26,8 +29,10 @@ class PlatformDependencies(
 class AppContainer(
     private val platform: PlatformDependencies,
     private val user: User = LOCAL_USER,
-    private val syncConfig: SyncConfig = SyncConfig.Disabled,
 ) {
+    /** For work that outlives screens, like background sync. Lives as long as the process. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     val database: AppDatabase by lazy { platform.databaseBuilder.build() }
 
     val dataRepository: DataRepository by lazy {
@@ -38,16 +43,23 @@ class AppContainer(
         )
     }
 
-    /** Prepared for a future server; disabled until [SyncConfig.enabled] is set. */
-    val syncEngine: SyncEngine by lazy {
-        val config = syncConfig.copy(clientId = syncConfig.clientId.ifEmpty { installationId() })
-        val api = if (config.enabled && config.baseUrl != null) KtorSyncApi(config) else NoOpSyncApi
-        SyncEngine(database = database, api = api, config = config)
-    }
+    /** The server connection (none until the user connects one in the settings). */
+    val syncSettings: SyncSettings by lazy { SyncSettings(platform.settings) }
+
+    val syncEngine: SyncEngine by lazy { SyncEngine(database = database, clientId = installationId()) }
+
+    /** Syncs in the background while a server is connected; started by the app's UI. */
+    val syncScheduler: SyncScheduler by lazy { SyncScheduler(syncEngine, syncSettings, appScope) }
 
     val mainViewModelFactory = viewModelFactory {
         initializer {
             MainViewModel(repository = dataRepository)
+        }
+    }
+
+    val syncViewModelFactory = viewModelFactory {
+        initializer {
+            SyncViewModel(scheduler = syncScheduler)
         }
     }
 

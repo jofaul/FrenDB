@@ -1,0 +1,16 @@
+# Docker build context for server/Dockerfile: only the Gradle setup, :syncProtocol and :server
+# are needed.
+.git
+.gradle
+.kotlin
+.idea
+**/build
+local.properties
+androidApp
+iosApp
+shared
+sqliteWebWorker
+kotlin-js-store
+# Pins a JDK that Gradle would download; the image's JDK is used instead.
+gradle/gradle-daemon-jvm.properties
+server/.env

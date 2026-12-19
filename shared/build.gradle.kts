@@ -109,6 +109,8 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
+
+            implementation(project(":syncProtocol"))
         }
 
         // SQLite: Android uses the system's SQLite, desktop and iOS a bundled copy, the web SQLite WASM.
@@ -150,6 +152,10 @@ kotlin {
 }
 
 dependencies {
+    // End-to-end sync tests run the real server (with a test PostgreSQL) in-process.
+    "desktopTestImplementation"(project(":server"))
+    "desktopTestImplementation"(testFixtures(project(":server")))
+
     listOf(
         "kspAndroid",
         "kspDesktop",
@@ -183,4 +189,6 @@ compose.desktop {
 tasks.withType<Test>().configureEach {
     maxParallelForks = 1
     maxHeapSize = "1g"
+    // Optional external PostgreSQL for the end-to-end sync tests (see the server's TestPostgres).
+    environment.putAll(System.getenv().filterKeys { it.startsWith("FRENDB_TEST_DB_") })
 }

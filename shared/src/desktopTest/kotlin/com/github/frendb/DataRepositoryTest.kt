@@ -378,6 +378,36 @@ class DataRepositoryTest {
         assertNull(repository.currentUserId.value)
     }
 
+    // --- Sync timestamps ---
+
+    @Test
+    fun changesAreStampedAfterTheVersionTheyReplaceEvenWithASlowClock() = runTest {
+        // A version from a device whose clock is ahead (e.g. pulled from the server).
+        val future = clock.millis + 60_000
+        val alice = Entity(creatorId = testUser.id, name = "Alice", type = "Person", updatedAt = future)
+        database.entityDao().insert(alice)
+
+        repository.updateEntityWithRelations(alice, "Alice B.", "Person", null, emptyList(), emptyList(), emptyList())
+        val edited = repository.getEntity(alice.id)!!
+        assertEquals(future + 1, edited.updatedAt)
+
+        repository.deleteEntityWithRelations(edited)
+        assertEquals(future + 2, outbox().last().createdAt, "the delete is stamped after the edit")
+
+        repository.restoreEntityWithRelations(edited, emptyList())
+        assertTrue(repository.getEntity(alice.id)!!.updatedAt > future + 2, "an undo wins over the delete")
+    }
+
+    @Test
+    fun replacingAllDataIsStampedAfterEveryStoredRow() = runTest {
+        val future = clock.millis + 60_000
+        database.entityDao().insert(Entity(creatorId = testUser.id, name = "Alice", type = "Person", updatedAt = future))
+
+        repository.deleteAllData()
+
+        assertEquals(future + 1, outbox().single().createdAt)
+    }
+
     // --- Deletion and undo ---
 
     @Test

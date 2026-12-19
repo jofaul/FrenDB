@@ -12,6 +12,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,8 @@ private val navSavedStateConfiguration = SavedStateConfiguration {
 /** The whole app. Every platform's entry point shows this. */
 @Composable
 fun FrenDBApp(container: AppContainer) {
+    // Syncs in the background while a server is connected (does nothing otherwise).
+    LaunchedEffect(container) { container.syncScheduler.start() }
     CompositionLocalProvider(
         LocalAppContainer provides container,
     ) {

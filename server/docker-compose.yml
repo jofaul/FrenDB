@@ -1,0 +1,67 @@
+# The FrenDB sync server with its PostgreSQL database.
+#
+#   cd server
+#   cp .env.example .env        # then set FRENDB_DB_PASSWORD
+#   docker compose up -d --build
+#   docker compose exec server frendb-server create-account alice
+#
+# With a domain name pointing at this machine, the bundled Caddy adds HTTPS:
+#   docker compose --profile https up -d --build
+#
+# See the README's "Sync" section.
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: frendb
+      POSTGRES_USER: frendb
+      POSTGRES_PASSWORD: ${FRENDB_DB_PASSWORD:?Set FRENDB_DB_PASSWORD in server/.env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U frendb -d frendb"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  server:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    image: frendb-server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      FRENDB_DB_URL: jdbc:postgresql://db:5432/frendb
+      FRENDB_DB_USER: frendb
+      FRENDB_DB_PASSWORD: ${FRENDB_DB_PASSWORD}
+      FRENDB_CORS_ORIGINS: ${FRENDB_CORS_ORIGINS:-}
+    ports:
+      # Only this machine by default: access tokens must not travel over plain HTTP, so put
+      # HTTPS in front (the "https" profile below, or your own reverse proxy).
+      - "${FRENDB_PUBLISH:-127.0.0.1:8080}:8080"
+
+  caddy:
+    profiles: ["https"]
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - server
+    # FRENDB_DOMAIN (in .env) must be set for this profile.
+    command: ["caddy", "reverse-proxy", "--from", "${FRENDB_DOMAIN:-}", "--to", "server:8080"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:
